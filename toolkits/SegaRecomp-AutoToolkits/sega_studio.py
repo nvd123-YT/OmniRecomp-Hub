@@ -92,8 +92,9 @@ def main():
     p.add_argument("--system", choices=list(TOOLKIT_MAP.keys()))
     p.add_argument("--build", action="store_true")
     args = p.parse_args()
-    plat = args.system or detect_sega_platform(Path(args.input).resolve())
-    cmd = [sys.executable, str(TOOLKIT_MAP[plat]), "-i", args.input, "-o", args.out]
+    target = Path(args.input).resolve()
+    plat = args.system or detect_sega_platform(target)
+    cmd = [sys.executable, str(TOOLKIT_MAP[plat]), "-i", str(target), "-o", args.out]
     if args.build:
         build_error = check_build_environment()
         if build_error:
