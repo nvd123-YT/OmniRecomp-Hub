@@ -28,11 +28,11 @@ def main():
         encoding="utf-8",
     )
     (out_dir / "CMakeLists.txt").write_text(f"cmake_minimum_required(VERSION 3.20)\nproject({safe}_Sega8Recomp LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 20)\nadd_executable(${{PROJECT_NAME}} src/main.cpp)\n"
-        f"if(UNIX)\\n"
-        f"    find_package(PkgConfig REQUIRED)\\n"
-        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\\n"
-        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\\n"
-        f"endif()\\n", encoding="utf-8")
+        f"if(UNIX)\n"
+        f"    find_package(PkgConfig REQUIRED)\n"
+        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\n"
+        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\n"
+        f"endif()\n", encoding="utf-8")
     print(f"[OK] Scaffolded {sys_name} project for {src.stem}.")
     if args.build:
         subprocess.run(["cmake", "-S", str(out_dir), "-B", str(out_dir / "build")], check=True)
