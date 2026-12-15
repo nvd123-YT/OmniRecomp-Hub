@@ -128,6 +128,17 @@ public:
             }
             SDL_GameControllerClose(candidate);
         }
+        // Generic SDL game controllers (Xbox pads, DualSense, etc.) are a
+        // portable fallback even when the vendor-specific Sega VID is absent.
+        for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+            if (!SDL_IsGameController(i)) continue;
+            SDL_GameController* candidate = SDL_GameControllerOpen(i);
+            if (!candidate) continue;
+            controllers_[0] = candidate;
+            if (active_hw_ == SegaHardwarePad::None)
+                active_hw_ = SegaHardwarePad::XInput_Fallback;
+            return true;
+        }
 #endif
         return false;
     }
