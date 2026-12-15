@@ -1,3 +1,4 @@
-#!/bin/sh
-# Starts the PSVita toolkit window (the Linux and macOS counterpart of Launch_PSVita_Toolkit.bat).
-exec python3 "$(dirname "$0")/psvita_gui.py" "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/../../launch_with_runtime.sh" "$SCRIPT_DIR/psvita_gui.py" "$@"
