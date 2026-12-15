@@ -1,3 +1,4 @@
-#!/bin/sh
-# Starts the PS3 Auto-Toolkit GUI (the Linux and macOS counterpart of Launch_PS3_Toolkit.bat).
-exec python3 "$(dirname "$0")/ps3_gui.py" "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/../../launch_with_runtime.sh" "$SCRIPT_DIR/ps3_gui.py" "$@"
