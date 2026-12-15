@@ -1,6 +1,14 @@
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
+#else
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
+#include <chrono>
+#include <thread>
+#include <filesystem>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -85,7 +93,7 @@ int main() {
 
     // Test 3: 294.912 MHz COP0 Clock & INTC VBlank
     uint32_t c0 = kernel.cop0_count();
-    Sleep(10);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
     uint32_t c1 = kernel.cop0_count();
     int vblank_fired = 0;
     kernel.add_intc_handler(2, 0x00600000u, 0, 123);
@@ -107,13 +115,13 @@ int main() {
         std::memcpy(ent + 10, &fsz, 4);
         ent[32] = 12;
         std::memcpy(ent + 33, "SYSTEM.CNF;1", 12);
-        FILE *tf = std::fopen((std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") + "\\ps2_test_temp.iso").c_str(), "wb");
+        FILE *tf = std::fopen(((std::filesystem::temp_directory_path() / "ps2_test_temp.iso").string()).c_str(), "wb");
         if (tf) { std::fwrite(fake_iso.data(), 1, fake_iso.size(), tf); std::fclose(tf); }
     }
-    bool iso_ok = iop.open_iso((std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") + "\\ps2_test_temp.iso").c_str());
+    bool iso_ok = iop.open_iso(((std::filesystem::temp_directory_path() / "ps2_test_temp.iso").string()).c_str());
     uint32_t lba = 0, sz = 0;
     bool cvm_ok = iso_ok && iop.iso_lookup("cdrom0:\\SYSTEM.CNF;1", lba, sz) && sz == 64u;
-    std::remove((std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") + "\\ps2_test_temp.iso").c_str());
+    std::remove(((std::filesystem::temp_directory_path() / "ps2_test_temp.iso").string()).c_str());
     int sfd = iop.file_open("mc0:/BASLUS-00000/TEST.DAT", 2);
     const char msg[] = "PS2_SAVE_OK";
     if (sfd > 0) { iop.file_write(sfd, msg, sizeof(msg)); iop.file_close(sfd); }
