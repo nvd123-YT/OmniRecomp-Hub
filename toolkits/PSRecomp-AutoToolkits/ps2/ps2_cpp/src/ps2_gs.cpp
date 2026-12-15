@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <gl/gl.h>
 #else
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #ifdef __APPLE__
 #include <OpenGL/gl.h>
 #else
