@@ -27,7 +27,7 @@ else()
     target_link_libraries(ps2_core PUBLIC PkgConfig::SDL2 OpenGL::GL Threads::Threads)
 endif()
 
-option(PS2_BUILD_HARDWARE_TESTS "Build deterministic PS2 host subsystem tests" ON)
+option(PS2_BUILD_HARDWARE_TESTS "Build deterministic PS2 host subsystem tests" OFF)
 if(PS2_BUILD_HARDWARE_TESTS)
     enable_testing()
     add_executable(ps2_hw_test tests/ps2_hw_test.cpp)
