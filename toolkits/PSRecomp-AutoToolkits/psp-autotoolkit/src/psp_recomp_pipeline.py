@@ -77,29 +77,33 @@ def build_project(input_path, out_dir, bpr=False):
                   f'add_subdirectory("{fwd(bpr_dir)}" BaiserPortableRenderer)\n'
                   'target_compile_definitions(recompiled_psp PRIVATE PSP_USE_BPR)\n'
                   'target_link_libraries(recompiled_psp PRIVATE baiser)\n')
-    cmake += 'if(WIN32)\n  target_link_libraries(recompiled_psp PRIVATE user32 gdi32 winmm mfplat mfreadwrite mfuuid ole32)\nendif()\n'
+    cmake += (
+        'if(WIN32)\\n'
+        '  target_link_libraries(recompiled_psp PRIVATE user32 gdi32 winmm mfplat mfreadwrite mfuuid ole32)\\n'
+        'else()\\n'
+        '  find_package(PkgConfig REQUIRED)\\n'
+        '  pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\\n'
+        '  target_link_libraries(recompiled_psp PRIVATE PkgConfig::SDL2)\\n'
+        'endif()\\n'
+    )
     open(os.path.join(out_dir, 'CMakeLists.txt'), 'w', encoding='utf-8').write(cmake)
-    if bpr:
-        build_dir = os.path.join(out_dir, 'build')
-        gen = [] if os.path.isfile(os.path.join(build_dir, 'CMakeCache.txt')) else (  # chosen once per folder
-            ['-G', 'Ninja'] if shutil.which('ninja') else (['-G', 'MinGW Makefiles'] if os.name == 'nt' else []))
-        subprocess.run(['cmake', '-S', out_dir, '-B', build_dir, *gen, '-DCMAKE_BUILD_TYPE=Release',
-                        '-DCMAKE_C_COMPILER=gcc', '-DCMAKE_CXX_COMPILER=g++'], check=True)
-        subprocess.run(['cmake', '--build', build_dir], check=True)
-        exe_path = os.path.join(build_dir, 'recompiled_psp' + ('.exe' if os.name == 'nt' else ''))
-    else:
-        ge_objs = []
-        for src in ('ge.c', 'display.c', 'render.c', 'mem.c'):
-            ge_objs.append(os.path.join(out_dir, f'baiser_ge_{src[:-2]}.o'))
-            subprocess.run(['gcc', '-std=c11', '-O2', '-ffp-contract=off', f'-I{ge_dir}/include', '-c',
-                            os.path.join(ge_dir, 'src', src), '-o', ge_objs[-1]], check=True)
-        exe_path = os.path.join(out_dir, 'recompiled_psp.exe')
-        cmd = ['g++', '-O2', '-std=c++20', f'-I{out_dir}',
-               os.path.join(out_dir, 'main.cpp'), os.path.join(out_dir, 'psp_runtime.cpp'),
-               os.path.join(out_dir, 'psp_window.cpp'),
-               os.path.join(out_dir, 'psp_audio_mixer.cpp'), os.path.join(out_dir, 'psp_vfpu.cpp'), os.path.join(out_dir, 'recompiled_game.cpp'),
-               f'-I{ge_dir}/include', *ge_objs, '-luser32', '-lgdi32', '-lwinmm', '-lmfplat', '-lmfreadwrite', '-lmfuuid', '-lole32', '-o', exe_path]
-        subprocess.run(cmd, check=True)
+
+    # Use CMake for both the regular software host and the optional BPR renderer
+    # so macOS gets its native compiler and SDK instead of a hard-coded g++/Win32 link line.
+    build_dir = os.path.join(out_dir, 'build')
+    gen = [] if os.path.isfile(os.path.join(build_dir, 'CMakeCache.txt')) else (
+        ['-G', 'Ninja'] if shutil.which('ninja') else [])
+    subprocess.run(['cmake', '-S', out_dir, '-B', build_dir, *gen,
+                    '-DCMAKE_BUILD_TYPE=Release'], check=True)
+    subprocess.run(['cmake', '--build', build_dir, '--config', 'Release'], check=True)
+    suffix = '.exe' if os.name == 'nt' else ''
+    candidates = [
+        os.path.join(build_dir, 'recompiled_psp' + suffix),
+        os.path.join(build_dir, 'Release', 'recompiled_psp' + suffix),
+    ]
+    exe_path = next((candidate for candidate in candidates if os.path.isfile(candidate)), candidates[0])
+    if not os.path.isfile(exe_path):
+        raise FileNotFoundError('CMake completed but the recompiled_psp executable was not found in build/ or build/Release/')
     print(f'[PSPRecomp] Built standalone executable: {exe_path} ({nf} funcs, {ni} HLE imports)')
     return exe_path
 
