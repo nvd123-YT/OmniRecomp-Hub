@@ -252,7 +252,7 @@ static bool decode_with_wmf(const uint8_t* data, uint32_t size, std::vector<int1
     return !out_pcm.empty();
 }
 #else
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #include <limits>
 
 static bool decode_with_sdl_wave(const uint8_t* data, uint32_t size, std::vector<int16_t>& out_pcm) {
