@@ -216,11 +216,13 @@ void GraphicsSynthesizer::submit_gif_packet(const uint8_t* data, uint32_t qwc) {
     csr_ |= 0x00000002u;
 }
 
+#ifdef _WIN32
 static LRESULT CALLBACK cpp_gs_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_CLOSE || msg == WM_DESTROY) { ExitProcess(0); return 0; }
     if (msg == WM_SIZE && wglGetCurrentContext() && LOWORD(lp) > 0 && HIWORD(lp) > 0) glViewport(0, 0, LOWORD(lp), HIWORD(lp));
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
+#endif
 
 void GraphicsSynthesizer::init_window(const char* title, int width, int height, bool fullscreen) {
     win_w_ = (width > 0) ? width : 640;
