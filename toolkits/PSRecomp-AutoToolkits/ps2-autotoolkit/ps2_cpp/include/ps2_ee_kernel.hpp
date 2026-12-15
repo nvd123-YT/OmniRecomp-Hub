@@ -45,7 +45,7 @@ private:
     };
 
     int64_t qpc_freq_ = 0;
-    int64_t qpc_boot_ = 0;
+    int64_t qpc_boot_ = 0; // steady_clock tick count at construction
     uint32_t intc_stat_ = 0x00000004u; // VBlank ready
     uint32_t intc_mask_ = 0x0000FFFFu;
     uint32_t heap_end_  = 0x01F00000u;
