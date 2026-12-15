@@ -86,7 +86,7 @@ jobs:
           PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
 
           # Ensure the app architecture matches the runner used to build it.
-          lipo "$RUNTIME/OmniRecompRuntime" -verify_arch "${{ matrix.arch }}"
+          lipo -verify_arch "${{ matrix.arch }}" "$RUNTIME/OmniRecompRuntime"
 
           # These runs use a restricted PATH: no Homebrew or separately-installed Python.
           PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" --tk-smoke-test
