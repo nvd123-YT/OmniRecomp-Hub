@@ -72,38 +72,68 @@ def build_project(input_path, out_dir, bpr=False):
              f'add_subdirectory("{fwd(ge_dir)}" BaiserPortableGE)\n'
              'target_link_libraries(recompiled_psp PRIVATE psprecomp)\n')
     if bpr:
-        cmake += (f'set(BPR_PSPRECOMP_DIR "{fwd(ge_dir)}" CACHE PATH "" FORCE)\n'
-                  'set(BPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)\n'
-                  f'add_subdirectory("{fwd(bpr_dir)}" BaiserPortableRenderer)\n'
-                  'target_compile_definitions(recompiled_psp PRIVATE PSP_USE_BPR)\n'
-                  'target_link_libraries(recompiled_psp PRIVATE baiser)\n')
-    cmake += (
-        'if(WIN32)\\n'
-        '  target_link_libraries(recompiled_psp PRIVATE user32 gdi32 winmm mfplat mfreadwrite mfuuid ole32)\\n'
-        'else()\\n'
-        '  find_package(PkgConfig REQUIRED)\\n'
-        '  pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\\n'
-        '  target_link_libraries(recompiled_psp PRIVATE PkgConfig::SDL2)\\n'
-        'endif()\\n'
+        cmake += (
+        'if(WIN32)\n'
+        '  target_link_libraries(recompiled_psp PRIVATE user32 gdi32 winmm mfplat mfreadwrite mfuuid ole32)\n'
+        'else()\n'
+        '  find_package(PkgConfig REQUIRED)\n'
+        '  pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\n'
+        '  target_link_libraries(recompiled_psp PRIVATE PkgConfig::SDL2)\n'
+        'endif()\n'
     )
     open(os.path.join(out_dir, 'CMakeLists.txt'), 'w', encoding='utf-8').write(cmake)
 
-    # Use CMake for both the regular software host and the optional BPR renderer
-    # so macOS gets its native compiler and SDK instead of a hard-coded g++/Win32 link line.
-    build_dir = os.path.join(out_dir, 'build')
-    gen = [] if os.path.isfile(os.path.join(build_dir, 'CMakeCache.txt')) else (
-        ['-G', 'Ninja'] if shutil.which('ninja') else [])
-    subprocess.run(['cmake', '-S', out_dir, '-B', build_dir, *gen,
-                    '-DCMAKE_BUILD_TYPE=Release'], check=True)
-    subprocess.run(['cmake', '--build', build_dir, '--config', 'Release'], check=True)
-    suffix = '.exe' if os.name == 'nt' else ''
-    candidates = [
-        os.path.join(build_dir, 'recompiled_psp' + suffix),
-        os.path.join(build_dir, 'Release', 'recompiled_psp' + suffix),
-    ]
-    exe_path = next((candidate for candidate in candidates if os.path.isfile(candidate)), candidates[0])
-    if not os.path.isfile(exe_path):
-        raise FileNotFoundError('CMake completed but the recompiled_psp executable was not found in build/ or build/Release/')
+    if bpr:
+        build_dir = os.path.join(out_dir, 'build')
+        gen = [] if os.path.isfile(os.path.join(build_dir, 'CMakeCache.txt')) else (
+            ['-G', 'Ninja'] if shutil.which('ninja') else [])
+        subprocess.run(['cmake', '-S', out_dir, '-B', build_dir, *gen,
+                        '-DCMAKE_BUILD_TYPE=Release'], check=True)
+        subprocess.run(['cmake', '--build', build_dir, '--config', 'Release'], check=True)
+        suffix = '.exe' if os.name == 'nt' else ''
+        candidates = [
+            os.path.join(build_dir, 'recompiled_psp' + suffix),
+            os.path.join(build_dir, 'Release', 'recompiled_psp' + suffix),
+        ]
+        exe_path = next((candidate for candidate in candidates if os.path.isfile(candidate)), candidates[0])
+        if not os.path.isfile(exe_path):
+            raise FileNotFoundError('CMake completed but the recompiled_psp executable was not found in build/ or build/Release/')
+    else:
+        # BaiserPortableGE is currently a separately supplied source dependency.
+        # Compile its C files directly so the non-BPR path does not depend on it
+        # being a standalone CMake project.
+        cc = os.environ.get('CC') or shutil.which('cc') or shutil.which('gcc') or 'cc'
+        cxx = os.environ.get('CXX') or shutil.which('c++') or shutil.which('clang++') or 'c++'
+        ge_objs = []
+        for src in ('ge.c', 'display.c', 'render.c', 'mem.c'):
+            obj = os.path.join(out_dir, f'baiser_ge_{src[:-2]}.o')
+            subprocess.run([cc, '-std=c11', '-O2', '-ffp-contract=off',
+                            f'-I{ge_dir}/include', '-c',
+                            os.path.join(ge_dir, 'src', src), '-o', obj], check=True)
+            ge_objs.append(obj)
+
+        suffix = '.exe' if os.name == 'nt' else ''
+        exe_path = os.path.join(out_dir, 'recompiled_psp' + suffix)
+        cmd = [
+            cxx, '-O2', '-std=c++20', f'-I{out_dir}',
+            os.path.join(out_dir, 'main.cpp'),
+            os.path.join(out_dir, 'psp_runtime.cpp'),
+            os.path.join(out_dir, 'psp_window.cpp'),
+            os.path.join(out_dir, 'psp_audio_mixer.cpp'),
+            os.path.join(out_dir, 'psp_vfpu.cpp'),
+            os.path.join(out_dir, 'recompiled_game.cpp'),
+            f'-I{ge_dir}/include', *ge_objs,
+        ]
+        if os.name == 'nt':
+            cmd += ['-luser32', '-lgdi32', '-lwinmm', '-lmfplat',
+                    '-lmfreadwrite', '-lmfuuid', '-lole32']
+        else:
+            pkg_flags = subprocess.check_output(
+                ['pkg-config', '--cflags', '--libs', 'sdl2'], text=True
+            ).split()
+            cmd += pkg_flags + ['-pthread']
+        cmd += ['-o', exe_path]
+        subprocess.run(cmd, check=True)
     print(f'[PSPRecomp] Built standalone executable: {exe_path} ({nf} funcs, {ni} HLE imports)')
     return exe_path
 
