@@ -1,6 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <windows.h>
+#include <chrono>
+#include <thread>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -87,7 +86,7 @@ void ps2_cpp_boot_init(const char* iso_path, const char* title, int w, int h, in
     auto& s = sys();
     s.net.init();
     if (iso_path && *iso_path) s.iop.open_iso(iso_path);
-    s.gs.init_window(title, w, h, fullscreen != 0); static bool wd=false; if (!wd) { wd=true; std::thread([](){ for(int i=1;i<=10;++i){ Sleep(1000); std::fprintf(stderr, "[wd %ds] last_pc=0x%08X ra=0x%08X sp=0x%08X gif=%u prims=%u\n", i, g_last_call_pc, g_ee.r[31].u32[0], g_ee.r[29].u32[0], ps2_cpp_gif_packets(), ps2_cpp_prims_drawn()); std::fflush(stderr); } }).detach(); }
+    s.gs.init_window(title, w, h, fullscreen != 0); static bool wd=false; if (!wd) { wd=true; std::thread([](){ for(int i=1;i<=10;++i){ std::this_thread::sleep_for(std::chrono::seconds(1)); std::fprintf(stderr, "[wd %ds] last_pc=0x%08X ra=0x%08X sp=0x%08X gif=%u prims=%u\n", i, g_last_call_pc, g_ee.r[31].u32[0], g_ee.r[29].u32[0], ps2_cpp_gif_packets(), ps2_cpp_prims_drawn()); std::fflush(stderr); } }).detach(); }
 }
 
 void ps2_cpp_tick_frame(void) {
@@ -121,7 +120,7 @@ void ps2_sdk_hle_dispatch(int lib_id, int ord_idx) {
                         g_ee.r[2].u64[0] = (ord_idx == 2) ? 1 : 0;
             break;
         case 2:
-            if (ord_idx == 2 || ord_idx == 3) { static uint32_t vs=0; ps2_cpp_tick_frame(); if ((++vs % 60u) == 1u) { std::fprintf(stderr, "[vsync] count=%u last_pc=0x%08X gif=%u prims=%u\n", vs, g_last_call_pc, ps2_cpp_gif_packets(), ps2_cpp_prims_drawn()); std::fflush(stderr); } Sleep(16); }
+            if (ord_idx == 2 || ord_idx == 3) { static uint32_t vs=0; ps2_cpp_tick_frame(); if ((++vs % 60u) == 1u) { std::fprintf(stderr, "[vsync] count=%u last_pc=0x%08X gif=%u prims=%u\n", vs, g_last_call_pc, ps2_cpp_gif_packets(), ps2_cpp_prims_drawn()); std::fflush(stderr); } std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
             else if ((ord_idx == 8 || ord_idx == 9) && a0 && ps2_ptr(a0)) s.gs.submit_gif_packet(static_cast<const uint8_t*>(ps2_ptr(a0)), 6);
             g_ee.r[2].u64[0] = 0;
             break;
@@ -186,7 +185,7 @@ void ps2_sdk_hle_dispatch(int lib_id, int ord_idx) {
             s.net.init();
             if (lib_id == 10 && ord_idx == 9) {
             static uint64_t t0 = 0;
-            uint64_t now = GetTickCount64();
+            uint64_t now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
             if (!t0) t0 = now;
             uint64_t ee_ticks = (now - t0 + 16ULL) * 147456ULL;
             if (a0 >= 0x00100000u && a0 < 0x08000000u) {
