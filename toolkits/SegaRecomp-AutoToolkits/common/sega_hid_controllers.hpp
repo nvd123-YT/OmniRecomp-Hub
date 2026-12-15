@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "sega_core.hpp"
 #include <vector>
+#include <string>
 
 #if defined(__APPLE__) || defined(__linux__)
 #include <SDL2/SDL.h>
