@@ -4,7 +4,7 @@
 #include <string>
 
 #if defined(__APPLE__) || defined(__linux__)
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #endif
 
 #ifdef _WIN32
