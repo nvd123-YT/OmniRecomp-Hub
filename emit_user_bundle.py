@@ -219,6 +219,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install macOS SDL2 build dependency
+        if: runner.os == 'macOS'
+        run: brew install sdl2 pkg-config
+
+      - name: Install Linux SDL2 build dependency
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev pkg-config
+
       - name: Check native build tools
         shell: bash
         run: |
