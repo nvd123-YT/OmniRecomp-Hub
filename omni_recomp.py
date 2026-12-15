@@ -202,6 +202,8 @@ def main():
         import construct
         import tabulate
         import tqdm
+        import io
+        from PIL import Image
 
         AES.new(bytes(16), AES.MODE_ECB).encrypt(bytes(16))
         Counter.new(128)
@@ -209,6 +211,9 @@ def main():
         construct.Struct("magic" / construct.Const(b"OMNI")).build({})
         tabulate.tabulate([["runtime", "ok"]])
         list(tqdm.tqdm([1], disable=True))
+        png = io.BytesIO()
+        Image.new("RGB", (1, 1), (32, 64, 96)).save(png, format="PNG")
+        Image.open(io.BytesIO(png.getvalue())).load()
         return
 
     if len(sys.argv) == 1:
