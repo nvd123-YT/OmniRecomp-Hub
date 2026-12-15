@@ -7,7 +7,7 @@
 #include <setupapi.h>
 #pragma comment(lib, "setupapi.lib")
 #else
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #endif
 
 enum class NintendoHardwarePad : uint8_t {
