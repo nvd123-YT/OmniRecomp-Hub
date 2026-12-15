@@ -18,6 +18,16 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install macOS SDL2 build dependency
+        if: runner.os == 'macOS'
+        run: brew install sdl2 pkg-config
+
+      - name: Install Linux SDL2 build dependency
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev pkg-config
+
       - name: Compile-Check All 5 Bundled Suites
         run: python -m compileall -q .
 
