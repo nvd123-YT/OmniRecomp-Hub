@@ -103,7 +103,7 @@ def build_project(input_path, out_dir, bpr=False):
         # Compile its C files directly so the non-BPR path does not depend on it
         # being a standalone CMake project.
         cc = os.environ.get('CC') or shutil.which('cc') or shutil.which('gcc') or 'cc'
-        cxx = os.environ.get('CXX') or shutil.which('c++') or shutil.which('clang++') or 'c++'
+        cxx = os.environ.get('CXX') or shutil.which('c++') or shutil.which('clang++') or shutil.which('g++') or 'g++'
         ge_objs = []
         for src in ('ge.c', 'display.c', 'render.c', 'mem.c'):
             obj = os.path.join(out_dir, f'baiser_ge_{src[:-2]}.o')
