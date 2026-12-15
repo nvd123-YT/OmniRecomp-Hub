@@ -150,7 +150,7 @@ void PspHostPlatform::shutdown() {
 }
 
 #else
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
