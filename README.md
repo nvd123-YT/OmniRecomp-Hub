@@ -30,8 +30,17 @@ The toolkits generate source projects; they do not currently produce Windows, ma
 Game compilation is separate from the OmniRecomp launcher. Each build machine needs **CMake 3.24 or newer** and a **C++20-compatible native compiler**. The launcher bundles Python and the toolkit's Python packages, but it does not bundle large OS-specific compilers or CMake.
 
 - **Windows:** Visual Studio 2022 Build Tools with the *Desktop development with C++* workload, or a configured LLVM/MinGW C++ toolchain.
-- **macOS:** Xcode Command Line Tools (run `xcode-select --install`).
-- **Linux:** GCC or Clang with C++20 support (Debian/Ubuntu: `sudo apt install cmake build-essential`).
+- **macOS:** Xcode Command Line Tools (run `xcode-select --install`), CMake, and SDL2 for toolkit host backends (`brew install cmake sdl2 pkg-config`).
+- **Linux:** GCC or Clang with C++20 support, plus SDL2 development files for toolkit host backends (Debian/Ubuntu: `sudo apt install cmake build-essential libsdl2-dev pkg-config`).
+
+### macOS toolkit portability notes
+
+- PS2 host projects use SDL2/OpenGL for windowing, SDL2 for controller/audio input, POSIX sockets, and portable timing/file APIs. Both copies of the PS2 toolkit have the same host changes.
+- PSP host projects use SDL2 for windowing, controllers, and audio. On macOS/Linux, the built-in compressed BGM decoder is not Media Foundation; the current SDL fallback handles PCM WAV streams. Windows retains its Media Foundation decoder.
+- PS3's runtime has an Apple Metal backend and uses SDL2 for non-Windows input/audio. The macOS workflow builds this runtime.
+- Nintendo, Sega, and Xbox controller helpers now have SDL2 backends, with platform-specific native networking and SIMD paths. Their generated POSIX projects link SDL2 where those helpers are compiled.
+- PS4, PS5, and PS Vita front ends remain Python orchestration/scaffolding. A generated game still needs to use a host/runtime implementation that supports the target OS; a `.command` launcher alone does not port a game runtime.
+- DOS/Win9x and PS1/PSX are intentionally outside this macOS porting pass.
 
 Generated `HOW_TO_PLAY.txt` and build scripts explain/check these prerequisites before compiling.
 
