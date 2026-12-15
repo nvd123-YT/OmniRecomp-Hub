@@ -73,7 +73,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          brew install sdl2 ninja
+          brew install sdl2 ninja pkg-config
           cmake -S toolkits/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_cpp \
             -B "$RUNNER_TEMP/ps2-host-build" -G Ninja \
             -DPS2_BUILD_HARDWARE_TESTS=ON
