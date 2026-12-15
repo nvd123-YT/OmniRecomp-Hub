@@ -42,12 +42,12 @@ def lift_rom_to_cpp(rom_path: Path, proj_dir: Path, hd_mode7: bool, msu1: bool) 
         f"cmake_minimum_required(VERSION 3.20)\n"
         f"project({safe_name}_Nin8_16Recomp LANGUAGES CXX)\n"
         f"set(CMAKE_CXX_STANDARD 20)\n"
-        f"add_executable(${{PROJECT_NAME}} src/main.cpp)\n"\n        f"if(UNIX)\n"
-        f"    find_package(PkgConfig REQUIRED)\n"
-        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\n"
-        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\n"
-        f"endif()\n"
-
+        f"add_executable(${{PROJECT_NAME}} src/main.cpp)\n"
+        "if(UNIX)\n"
+        "    find_package(PkgConfig REQUIRED)\n"
+        "    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\n"
+        "    target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::SDL2)\n"
+        "endif()\n",
         encoding="utf-8",
     )
     return {"system": sys_name, "title": title, "size": len(raw)}
