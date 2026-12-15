@@ -5,7 +5,7 @@
 #include <xinput.h>
 #include <direct.h>
 #else
-#include <SDL2/SDL.h>
+#include <SDL.h>
 #include <sys/stat.h>
 #include <strings.h>
 #define _stricmp strcasecmp
