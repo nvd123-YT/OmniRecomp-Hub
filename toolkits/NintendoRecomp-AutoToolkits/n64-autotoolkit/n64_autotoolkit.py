@@ -13,8 +13,11 @@ def ensure_cli_built() -> Path:
     subprocess.run(["cmake", "-S", str(ROOT), "-B", str(build_dir)], check=True)
     subprocess.run(["cmake", "--build", str(build_dir), "--config", "Release"], check=True)
     for cand in [
+        # Windows multi-config generators append Release/ and .exe; macOS
+        # Xcode generators append Release/ but keep the native no-suffix name.
         build_dir / "Release" / "n64_recomp_cli.exe",
         build_dir / "n64_recomp_cli.exe",
+        build_dir / "Release" / "n64_recomp_cli",
         build_dir / "n64_recomp_cli",
     ]:
         if cand.exists():
