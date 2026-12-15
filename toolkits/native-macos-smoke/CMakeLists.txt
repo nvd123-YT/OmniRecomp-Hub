@@ -37,6 +37,10 @@ set(PS2_CPP_INCLUDE "${TOOLKITS_DIR}/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_c
 
 add_library(ps2_legacy_gs_host OBJECT
     "${PS2_BASELINE}/ps2_gs_host.c"
+    "${PS2_BASELINE}/ps2_ee.c"
+    "${PS2_BASELINE}/ps2_bios.c"
+    "${PS2_BASELINE}/ps2_net.c"
+    "${PS2_BASELINE}/ps2_sdk_hle.c"
 )
 target_include_directories(ps2_legacy_gs_host PRIVATE
     "${PS2_BASELINE}"
