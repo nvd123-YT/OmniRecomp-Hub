@@ -43,6 +43,13 @@ RecompStudio guesses the console from a title ID in the name (for example `BLUS1
 Each route writes a C++ project into `OUT`. `--build` (RecompStudio's **Auto-Build CMake** box) also configures and builds it with CMake. You supply the game files yourself; nothing from Sony is included. Per-console details: [`ps2-autotoolkit/README.md`](ps2-autotoolkit/README.md), [`ps3-autotoolkit/README.md`](ps3-autotoolkit/README.md).
 
 The toolkits are Python and also run on Linux and macOS. Each `Launch_<Console>_Toolkit.bat` has a `Launch_<Console>_Toolkit.sh` next to it for Linux and macOS.
+## macOS build notes
+
+PS2 and PSP generated host runtimes use SDL2 on macOS/Linux. Install it with `brew install sdl2 pkg-config` in addition to CMake and Xcode Command Line Tools. The PS3 runtime also uses SDL2 for its non-Windows host input/audio layer and builds its Metal backend on macOS.
+
+The PSP host's macOS/Linux audio fallback currently decodes PCM WAV streams. The Windows build retains the Media Foundation decoder for compressed BGM formats; those compressed formats are not currently equivalent on macOS/Linux.
+
+PS1/PSX has not been changed by this macOS porting pass.
 
 ## Netplay Across PSP, PS Vita, PS3, PS4 & PS5 (`common/recomp_netplay.hpp`)
 * **PSP & PS Vita (`sceNetAdhoc*`):** Non-blocking 802.11 Ad-Hoc WLAN frame tunneling over UDP (`ports 3658 / 3659`).
