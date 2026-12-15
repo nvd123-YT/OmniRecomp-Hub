@@ -69,6 +69,17 @@ jobs:
           test -x dist/OmniRecompRuntime/OmniRecompRuntime
           test -d dist/OmniRecompRuntime/_internal
 
+      - name: Build and test the native PS2 host backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install sdl2 ninja
+          cmake -S toolkits/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_cpp \
+            -B "$RUNNER_TEMP/ps2-host-build" -G Ninja \
+            -DPS2_BUILD_HARDWARE_TESTS=ON
+          cmake --build "$RUNNER_TEMP/ps2-host-build" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/ps2-host-build" --output-on-failure
+
       - name: Assemble and test the self-contained .app
         shell: bash
         run: |
