@@ -295,18 +295,27 @@ PspPadState PspHostPlatform::poll_controller() {
     }
 
     const Uint8* keys = SDL_GetKeyboardState(nullptr);
-    if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) out.buttons |= PSP_CTRL_UP;
-    if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) out.buttons |= PSP_CTRL_DOWN;
-    if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) out.buttons |= PSP_CTRL_LEFT;
-    if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) out.buttons |= PSP_CTRL_RIGHT;
+    if (keys[SDL_SCANCODE_UP]) out.buttons |= PSP_CTRL_UP;
+    if (keys[SDL_SCANCODE_DOWN]) out.buttons |= PSP_CTRL_DOWN;
+    if (keys[SDL_SCANCODE_LEFT]) out.buttons |= PSP_CTRL_LEFT;
+    if (keys[SDL_SCANCODE_RIGHT]) out.buttons |= PSP_CTRL_RIGHT;
     if (keys[SDL_SCANCODE_Z]) out.buttons |= PSP_CTRL_CROSS;
     if (keys[SDL_SCANCODE_X]) out.buttons |= PSP_CTRL_CIRCLE;
-    if (keys[SDL_SCANCODE_A]) out.buttons |= PSP_CTRL_SQUARE;
-    if (keys[SDL_SCANCODE_S]) out.buttons |= PSP_CTRL_TRIANGLE;
+    if (keys[SDL_SCANCODE_C]) out.buttons |= PSP_CTRL_SQUARE;
+    if (keys[SDL_SCANCODE_V]) out.buttons |= PSP_CTRL_TRIANGLE;
     if (keys[SDL_SCANCODE_Q]) out.buttons |= PSP_CTRL_LTRIGGER;
     if (keys[SDL_SCANCODE_E]) out.buttons |= PSP_CTRL_RTRIGGER;
     if (keys[SDL_SCANCODE_RETURN]) out.buttons |= PSP_CTRL_START;
     if (keys[SDL_SCANCODE_BACKSPACE]) out.buttons |= PSP_CTRL_SELECT;
+
+    // WASD is the analog stick; arrow keys remain the independent D-pad.
+    int analog_x = 0, analog_y = 0;
+    if (keys[SDL_SCANCODE_A]) analog_x = -32768;
+    else if (keys[SDL_SCANCODE_D]) analog_x = 32767;
+    if (keys[SDL_SCANCODE_W]) analog_y = -32768;
+    else if (keys[SDL_SCANCODE_S]) analog_y = 32767;
+    out.lx = static_cast<uint8_t>((analog_x + 32768) >> 8);
+    out.ly = static_cast<uint8_t>((32767 - analog_y) >> 8);
     return out;
 }
 
