@@ -31,3 +31,15 @@ target_link_libraries(omni_native_host_smoke PRIVATE
     OpenGL::GL
     Threads::Threads
 )
+
+set(PS2_BASELINE "${TOOLKITS_DIR}/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_baseline")
+set(PS2_CPP_INCLUDE "${TOOLKITS_DIR}/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_cpp/include")
+
+add_library(ps2_legacy_gs_host OBJECT
+    "${PS2_BASELINE}/ps2_gs_host.c"
+)
+target_include_directories(ps2_legacy_gs_host PRIVATE
+    "${PS2_BASELINE}"
+    "${PS2_CPP_INCLUDE}"
+)
+target_link_libraries(ps2_legacy_gs_host PRIVATE PkgConfig::SDL2 OpenGL::GL)
