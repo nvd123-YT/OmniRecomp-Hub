@@ -1,14 +1,20 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
 #include <xinput.h>
 #include <direct.h>
+#else
+#include <SDL2/SDL.h>
+#include <sys/stat.h>
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _fseeki64 fseeko
+#define _mkdir(path) mkdir((path), 0755)
+#endif
 #include <cstring>
 #include <vector>
 #include "ps2_iop_devices.hpp"
-
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "xinput.lib")
 
 namespace ps2 {
 
@@ -19,7 +25,12 @@ IopDevices::~IopDevices() {
         if (f.open && f.host_fp) std::fclose(f.host_fp);
     }
     if (iso_fp_) std::fclose(iso_fp_);
+#ifdef _WIN32
     if (wave_out_) waveOutClose(static_cast<HWAVEOUT>(wave_out_));
+#else
+    if (audio_device_) SDL_CloseAudioDevice(audio_device_);
+    if (controller_) SDL_GameControllerClose(static_cast<SDL_GameController*>(controller_));
+#endif
 }
 
 bool IopDevices::open_iso(const std::string& path) {
@@ -210,26 +221,27 @@ void IopDevices::poll_pad(int port, uint8_t out[32]) {
     uint16_t btns = 0xFFFFu;
     uint8_t lx = 128, ly = 128, rx = 128, ry = 128;
 
-    JOYINFOEX ji;
+#ifdef _WIN32
+    JOYINFOEX ji{};
     ji.dwSize = sizeof(JOYINFOEX);
     ji.dwFlags = JOY_RETURNALL;
     if (joyGetPosEx((port == 0 ? JOYSTICKID1 : JOYSTICKID2), &ji) == JOYERR_NOERROR) {
-        lx = (uint8_t)(ji.dwXpos >> 8);
-        ly = (uint8_t)(ji.dwYpos >> 8);
-        rx = (uint8_t)(ji.dwZpos >> 8);
-        ry = (uint8_t)(ji.dwRpos >> 8);
-        if (ji.dwButtons & (1u << 0))  btns &= ~(1u << 15); /* Square */
-        if (ji.dwButtons & (1u << 1))  btns &= ~(1u << 14); /* Cross */
-        if (ji.dwButtons & (1u << 2))  btns &= ~(1u << 13); /* Circle */
-        if (ji.dwButtons & (1u << 3))  btns &= ~(1u << 12); /* Triangle */
-        if (ji.dwButtons & (1u << 4))  btns &= ~(1u << 10); /* L1 */
-        if (ji.dwButtons & (1u << 5))  btns &= ~(1u << 11); /* R1 */
-        if (ji.dwButtons & (1u << 6))  btns &= ~(1u << 8);  /* L2 */
-        if (ji.dwButtons & (1u << 7))  btns &= ~(1u << 9);  /* R2 */
-        if (ji.dwButtons & (1u << 8))  btns &= ~(1u << 0);  /* Share/Create -> Select */
-        if (ji.dwButtons & (1u << 9))  btns &= ~(1u << 3);  /* Options -> Start */
-        if (ji.dwButtons & (1u << 10)) btns &= ~(1u << 1);  /* L3 */
-        if (ji.dwButtons & (1u << 11)) btns &= ~(1u << 2);  /* R3 */
+        lx = static_cast<uint8_t>(ji.dwXpos >> 8);
+        ly = static_cast<uint8_t>(ji.dwYpos >> 8);
+        rx = static_cast<uint8_t>(ji.dwZpos >> 8);
+        ry = static_cast<uint8_t>(ji.dwRpos >> 8);
+        if (ji.dwButtons & (1u << 0))  btns &= ~(1u << 15);
+        if (ji.dwButtons & (1u << 1))  btns &= ~(1u << 14);
+        if (ji.dwButtons & (1u << 2))  btns &= ~(1u << 13);
+        if (ji.dwButtons & (1u << 3))  btns &= ~(1u << 12);
+        if (ji.dwButtons & (1u << 4))  btns &= ~(1u << 10);
+        if (ji.dwButtons & (1u << 5))  btns &= ~(1u << 11);
+        if (ji.dwButtons & (1u << 6))  btns &= ~(1u << 8);
+        if (ji.dwButtons & (1u << 7))  btns &= ~(1u << 9);
+        if (ji.dwButtons & (1u << 8))  btns &= ~(1u << 0);
+        if (ji.dwButtons & (1u << 9))  btns &= ~(1u << 3);
+        if (ji.dwButtons & (1u << 10)) btns &= ~(1u << 1);
+        if (ji.dwButtons & (1u << 11)) btns &= ~(1u << 2);
         if (ji.dwPOV != JOY_POVCENTERED) {
             if (ji.dwPOV >= 31500 || ji.dwPOV <= 4500)  btns &= ~(1u << 4);
             if (ji.dwPOV >= 4500  && ji.dwPOV <= 13500) btns &= ~(1u << 5);
@@ -240,16 +252,16 @@ void IopDevices::poll_pad(int port, uint8_t out[32]) {
     XINPUT_STATE xs{};
     if (port == 0 && XInputGetState(0, &xs) == ERROR_SUCCESS) {
         WORD w = xs.Gamepad.wButtons;
-        if (w & XINPUT_GAMEPAD_DPAD_UP)    btns &= ~(1u << 4);
+        if (w & XINPUT_GAMEPAD_DPAD_UP) btns &= ~(1u << 4);
         if (w & XINPUT_GAMEPAD_DPAD_RIGHT) btns &= ~(1u << 5);
-        if (w & XINPUT_GAMEPAD_DPAD_DOWN)  btns &= ~(1u << 6);
-        if (w & XINPUT_GAMEPAD_DPAD_LEFT)  btns &= ~(1u << 7);
-        if (w & XINPUT_GAMEPAD_START)        btns &= ~(1u << 3);
-        if (w & XINPUT_GAMEPAD_BACK)         btns &= ~(1u << 0);
-        if (w & XINPUT_GAMEPAD_LEFT_SHOULDER)  btns &= ~(1u << 10);
+        if (w & XINPUT_GAMEPAD_DPAD_DOWN) btns &= ~(1u << 6);
+        if (w & XINPUT_GAMEPAD_DPAD_LEFT) btns &= ~(1u << 7);
+        if (w & XINPUT_GAMEPAD_START) btns &= ~(1u << 3);
+        if (w & XINPUT_GAMEPAD_BACK) btns &= ~(1u << 0);
+        if (w & XINPUT_GAMEPAD_LEFT_SHOULDER) btns &= ~(1u << 10);
         if (w & XINPUT_GAMEPAD_RIGHT_SHOULDER) btns &= ~(1u << 11);
-        if (xs.Gamepad.bLeftTrigger > 64)      btns &= ~(1u << 8);
-        if (xs.Gamepad.bRightTrigger > 64)     btns &= ~(1u << 9);
+        if (xs.Gamepad.bLeftTrigger > 64) btns &= ~(1u << 8);
+        if (xs.Gamepad.bRightTrigger > 64) btns &= ~(1u << 9);
         if (w & XINPUT_GAMEPAD_Y) btns &= ~(1u << 12);
         if (w & XINPUT_GAMEPAD_B) btns &= ~(1u << 13);
         if (w & XINPUT_GAMEPAD_A) btns &= ~(1u << 14);
@@ -261,21 +273,78 @@ void IopDevices::poll_pad(int port, uint8_t out[32]) {
     }
     if (port == 0) {
         if (GetAsyncKeyState(VK_RETURN) & 0x8000) btns &= ~(1u << 3);
-        if (GetAsyncKeyState('Z') & 0x8000)       btns &= ~(1u << 14);
-        if (GetAsyncKeyState('X') & 0x8000)       btns &= ~(1u << 13);
-        if (GetAsyncKeyState('C') & 0x8000)       btns &= ~(1u << 15);
-        if (GetAsyncKeyState('V') & 0x8000)       btns &= ~(1u << 12);
-        if (GetAsyncKeyState(VK_UP) & 0x8000)     btns &= ~(1u << 4);
-        if (GetAsyncKeyState(VK_DOWN) & 0x8000)   btns &= ~(1u << 6);
-        if (GetAsyncKeyState(VK_LEFT) & 0x8000)   btns &= ~(1u << 7);
-        if (GetAsyncKeyState(VK_RIGHT) & 0x8000)  btns &= ~(1u << 5);
+        if (GetAsyncKeyState('Z') & 0x8000) btns &= ~(1u << 14);
+        if (GetAsyncKeyState('X') & 0x8000) btns &= ~(1u << 13);
+        if (GetAsyncKeyState('C') & 0x8000) btns &= ~(1u << 15);
+        if (GetAsyncKeyState('V') & 0x8000) btns &= ~(1u << 12);
+        if (GetAsyncKeyState(VK_UP) & 0x8000) btns &= ~(1u << 4);
+        if (GetAsyncKeyState(VK_DOWN) & 0x8000) btns &= ~(1u << 6);
+        if (GetAsyncKeyState(VK_LEFT) & 0x8000) btns &= ~(1u << 7);
+        if (GetAsyncKeyState(VK_RIGHT) & 0x8000) btns &= ~(1u << 5);
     }
+#else
+    if (SDL_WasInit(SDL_INIT_GAMECONTROLLER) == 0) {
+        (void)SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
+    }
+    if (controller_ && !SDL_GameControllerGetAttached(static_cast<SDL_GameController*>(controller_))) {
+        SDL_GameControllerClose(static_cast<SDL_GameController*>(controller_));
+        controller_ = nullptr;
+    }
+    if (!controller_) {
+        for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+            if (SDL_IsGameController(i)) {
+                controller_ = SDL_GameControllerOpen(i);
+                if (controller_) break;
+            }
+        }
+    }
+    if (controller_) {
+        auto* pad = static_cast<SDL_GameController*>(controller_);
+        SDL_GameControllerUpdate();
+        const auto pressed = [pad](SDL_GameControllerButton button) {
+            return SDL_GameControllerGetButton(pad, button) != 0;
+        };
+        if (pressed(SDL_CONTROLLER_BUTTON_DPAD_UP)) btns &= ~(1u << 4);
+        if (pressed(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) btns &= ~(1u << 5);
+        if (pressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) btns &= ~(1u << 6);
+        if (pressed(SDL_CONTROLLER_BUTTON_DPAD_LEFT)) btns &= ~(1u << 7);
+        if (pressed(SDL_CONTROLLER_BUTTON_START)) btns &= ~(1u << 3);
+        if (pressed(SDL_CONTROLLER_BUTTON_BACK)) btns &= ~(1u << 0);
+        if (pressed(SDL_CONTROLLER_BUTTON_LEFTSTICK)) btns &= ~(1u << 1);
+        if (pressed(SDL_CONTROLLER_BUTTON_RIGHTSTICK)) btns &= ~(1u << 2);
+        if (pressed(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) btns &= ~(1u << 10);
+        if (pressed(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) btns &= ~(1u << 11);
+        if (pressed(SDL_CONTROLLER_BUTTON_Y)) btns &= ~(1u << 12);
+        if (pressed(SDL_CONTROLLER_BUTTON_B)) btns &= ~(1u << 13);
+        if (pressed(SDL_CONTROLLER_BUTTON_A)) btns &= ~(1u << 14);
+        if (pressed(SDL_CONTROLLER_BUTTON_X)) btns &= ~(1u << 15);
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000) btns &= ~(1u << 8);
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000) btns &= ~(1u << 9);
+        lx = static_cast<uint8_t>((static_cast<int>(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX)) + 32768) >> 8);
+        ly = static_cast<uint8_t>((32767 - static_cast<int>(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY))) >> 8);
+        rx = static_cast<uint8_t>((static_cast<int>(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)) + 32768) >> 8);
+        ry = static_cast<uint8_t>((32767 - static_cast<int>(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY))) >> 8);
+    }
+    if (port == 0) {
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        if (keys[SDL_SCANCODE_RETURN]) btns &= ~(1u << 3);
+        if (keys[SDL_SCANCODE_Z]) btns &= ~(1u << 14);
+        if (keys[SDL_SCANCODE_X]) btns &= ~(1u << 13);
+        if (keys[SDL_SCANCODE_C]) btns &= ~(1u << 15);
+        if (keys[SDL_SCANCODE_V]) btns &= ~(1u << 12);
+        if (keys[SDL_SCANCODE_UP]) btns &= ~(1u << 4);
+        if (keys[SDL_SCANCODE_DOWN]) btns &= ~(1u << 6);
+        if (keys[SDL_SCANCODE_LEFT]) btns &= ~(1u << 7);
+        if (keys[SDL_SCANCODE_RIGHT]) btns &= ~(1u << 5);
+    }
+#endif
     out[2] = static_cast<uint8_t>(btns & 0xFFu);
     out[3] = static_cast<uint8_t>(btns >> 8);
     out[4] = rx; out[5] = ry; out[6] = lx; out[7] = ly;
 }
 
 void IopDevices::init_audio() {
+#ifdef _WIN32
     if (wave_out_) return;
     WAVEFORMATEX wf{};
     wf.wFormatTag = WAVE_FORMAT_PCM;
@@ -288,11 +357,31 @@ void IopDevices::init_audio() {
     if (waveOutOpen(&hwo, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
         wave_out_ = hwo;
     }
+#else
+    if (audio_device_) return;
+    if (SDL_WasInit(SDL_INIT_AUDIO) == 0 && SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        std::fprintf(stderr, "[audio] SDL initialization failed: %s\\n", SDL_GetError());
+        return;
+    }
+    SDL_AudioSpec wanted{};
+    wanted.freq = 48000;
+    wanted.format = AUDIO_S16SYS;
+    wanted.channels = 2;
+    wanted.samples = 1024;
+    audio_device_ = SDL_OpenAudioDevice(nullptr, 0, &wanted, nullptr, 0);
+    if (!audio_device_) {
+        std::fprintf(stderr, "[audio] SDL device open failed: %s\\n", SDL_GetError());
+        return;
+    }
+    SDL_PauseAudioDevice(audio_device_, 0);
+#endif
 }
 
 void IopDevices::submit_audio_pcm(const void* pcm, uint32_t bytes) {
     init_audio();
-    if (!wave_out_ || !pcm || bytes < 64 || bytes > 65536) return;
+    if (!pcm || bytes < 64 || bytes > 65536) return;
+#ifdef _WIN32
+    if (!wave_out_) return;
     auto* hdr = static_cast<WAVEHDR*>(std::calloc(1, sizeof(WAVEHDR) + bytes));
     if (!hdr) return;
     hdr->lpData = reinterpret_cast<LPSTR>(hdr + 1);
@@ -301,7 +390,14 @@ void IopDevices::submit_audio_pcm(const void* pcm, uint32_t bytes) {
     HWAVEOUT hwo = static_cast<HWAVEOUT>(wave_out_);
     waveOutPrepareHeader(hwo, hdr, sizeof(WAVEHDR));
     waveOutWrite(hwo, hdr, sizeof(WAVEHDR));
+#else
+    if (!audio_device_) return;
+    // Bound latency if the guest queues audio faster than the host plays it.
+    if (SDL_GetQueuedAudioSize(audio_device_) > 192000u) SDL_ClearQueuedAudio(audio_device_);
+    if (SDL_QueueAudio(audio_device_, pcm, bytes) != 0) {
+        std::fprintf(stderr, "[audio] SDL queue failed: %s\\n", SDL_GetError());
+    }
+#endif
 }
 
 } // namespace ps2
-
