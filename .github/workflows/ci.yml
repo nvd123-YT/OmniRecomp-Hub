@@ -42,7 +42,7 @@ jobs:
           bash -n toolkits/launch_with_runtime.sh
           while IFS= read -r -d '' launcher; do
             bash -n "$launcher"
-          done < <(find toolkits -type f \\( -name '*.command' -o -name '*.sh' \\) -print0)
+          done < <(find toolkits -type f \( -name '*.command' -o -name '*.sh' \) -print0)
           for launcher in \\
             toolkits/Arcade-LegacyPC-AutoToolkits/Launch_ArcadeWin9x.command \\
             toolkits/NintendoRecomp-AutoToolkits/Launch_NintendoStudio.command \\
