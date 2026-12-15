@@ -1,3 +1,4 @@
-#!/bin/sh
-# Starts the PS5 toolkit window (the Linux and macOS counterpart of Launch_PS5_Toolkit.bat).
-exec python3 "$(dirname "$0")/ps5_gui.py" "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/../../launch_with_runtime.sh" "$SCRIPT_DIR/ps5_gui.py" "$@"

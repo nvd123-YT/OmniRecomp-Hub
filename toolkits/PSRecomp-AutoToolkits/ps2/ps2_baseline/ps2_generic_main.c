@@ -1,7 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <signal.h>
+#include <time.h>
+#endif
 #include "ps2_ee.h"
 #include "ps2_bridge.h"
 #include "ps2_recomp.h"
@@ -48,6 +53,7 @@ static void on_exit_log(void) {
     fflush(stderr);
 }
 
+#ifdef _WIN32
 static LONG WINAPI on_crash_log(EXCEPTION_POINTERS *ep) {
     dump_call_ring();
     fprintf(stderr, "[crash] code=0x%08lX last_pc=0x%08X ra=0x%08X sp=0x%08X\n",
@@ -55,12 +61,28 @@ static LONG WINAPI on_crash_log(EXCEPTION_POINTERS *ep) {
     fflush(stderr);
     return EXCEPTION_EXECUTE_HANDLER;
 }
+#else
+static void on_crash_log(int sig) {
+    dump_call_ring();
+    fprintf(stderr, "[crash] signal=%d last_pc=0x%08X ra=0x%08X sp=0x%08X\n",
+            sig, g_last_call_pc, g_ee.r[31].u32[0], g_ee.r[29].u32[0]);
+    fflush(stderr);
+    _Exit(128 + sig);
+}
+#endif
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
     SetUnhandledExceptionFilter(on_crash_log);
+#else
+    signal(SIGSEGV, on_crash_log);
+    signal(SIGABRT, on_crash_log);
+    signal(SIGILL, on_crash_log);
+    signal(SIGFPE, on_crash_log);
+#endif
     atexit(on_exit_log);
 
-    const char *iso_path = (argc > 1 && argv[1][0] != '-') ? argv[1] : "GameData\\disc.iso";
+    const char *iso_path = (argc > 1 && argv[1][0] != '-') ? argv[1] : "GameData/disc.iso";
     int smoke_test = 0;
     for (int i = 1; i < argc; ++i) if (strcmp(argv[i], "--smoke-test") == 0) smoke_test = 1;
 
@@ -68,8 +90,8 @@ int main(int argc, char **argv) {
     ps2_recomp_register_all();
     ps2_cpp_boot_init(iso_path, "PS2 Native Recompilation", 1280, 720, 0);
 
-    FILE *img = fopen("GameData\\ps2_image.bin", "rb");
-    if (!img) { fprintf(stderr, "[boot] Missing GameData\\ps2_image.bin\n"); return 1; }
+    FILE *img = fopen("GameData/ps2_image.bin", "rb");
+    if (!img) { fprintf(stderr, "[boot] Missing GameData/ps2_image.bin\n"); return 1; }
     fread(ps2_ptr(0x00100000u), 1, 0x01F00000u, img);
     fclose(img);
 
@@ -84,7 +106,12 @@ int main(int argc, char **argv) {
             fprintf(stderr, "[smoke-test] PASS gif=%u prims=%u\n", ps2_cpp_gif_packets(), ps2_cpp_prims_drawn());
             return 0;
         }
+#ifdef _WIN32
         Sleep(16);
+#else
+        const struct timespec frame_delay = {0, 16000000L};
+        nanosleep(&frame_delay, NULL);
+#endif
     }
     return 0;
 }

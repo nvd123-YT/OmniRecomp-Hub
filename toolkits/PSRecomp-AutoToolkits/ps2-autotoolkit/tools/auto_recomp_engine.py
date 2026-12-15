@@ -17,7 +17,14 @@ def log(msg):
 
 def find_elf_and_exe():
     elfs = [f for f in glob.glob(os.path.join(proj_dir, "GameData", "*")) if os.path.isfile(f) and not f.endswith((".bin", ".iso", ".txt", ".ini"))]
-    exes = glob.glob(os.path.join(proj_dir, "build", "Release", "*.exe"))
+    exes = []
+    for candidate in (
+        os.path.join(proj_dir, "build", "Release", "*.exe"),
+        os.path.join(proj_dir, "build", "Release", "ps2_recomp"),
+        os.path.join(proj_dir, "build", "ps2_recomp.exe"),
+        os.path.join(proj_dir, "build", "ps2_recomp"),
+    ):
+        exes.extend(glob.glob(candidate))
     return (elfs[0] if elfs else None), (exes[0] if exes else None)
 
 def ensure_extra_starts(addrs):

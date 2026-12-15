@@ -60,7 +60,7 @@ public:
     void sas_set_volume(int voice, int left, int right);
     void sas_core_mix(const uint8_t* ram, uint32_t ram_base, uint32_t ram_size, int16_t* out_stereo);
 
-    // Windows Media Foundation MP3 / AAC / ATRAC3+ BGM stream decoding
+    // Windows Media Foundation compressed BGM decoding; SDL hosts currently decode PCM WAV streams
     int bgm_open_stream(const uint8_t* data, uint32_t size);
     int bgm_decode_frame(PspHostPlatform& host, int handle, int16_t* guest_out, uint32_t max_samples, uint32_t& samples_written, uint32_t& is_end);
     int bgm_remain_frames(int handle) const;

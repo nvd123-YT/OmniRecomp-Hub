@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[2]))
+from build_environment import check_build_environment
+from emit_user_bundle import emit_user_bundle
 PROFILER = ROOT.parent / "common" / "arcade_profiler.py"
 
 LEGACY_WIN9X_DLLS = [
@@ -148,11 +151,15 @@ def main():
     print(f"[OK] Prepared Win9x->Win11 + Controller Launcher for {exe_path.stem} | APIs={detected_dlls} | CDChecksPatched={cd_checks}")
 
     if args.build:
+        build_error = check_build_environment()
+        if build_error:
+            parser.error(build_error)
         build_dir = out_dir / "build"
         subprocess.run(["cmake", "-S", str(out_dir), "-B", str(build_dir)], check=True)
         subprocess.run(["cmake", "--build", str(build_dir), "--config", "Release"], check=True)
     if PROFILER.exists():
         subprocess.run([sys.executable, str(PROFILER), "--project", str(out_dir)])
+    emit_user_bundle(out_dir, exe_path.stem)
 
 if __name__ == "__main__":
     main()

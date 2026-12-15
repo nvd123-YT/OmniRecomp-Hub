@@ -1,47 +1,26 @@
 #!/usr/bin/env bash
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
-APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
-cd "$APP_DIR"
+set -u
 
-RUNTIME_DIR="$HOME/Library/Application Support/OmniRecomp/python"
-LOG_FILE="$HOME/Library/Logs/OmniRecomp.log"
-mkdir -p "$HOME/Library/Application Support/OmniRecomp" "$(dirname "$LOG_FILE")"
+APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+RUNTIME="$APP_DIR/Contents/Resources/OmniRecompRuntime/OmniRecompRuntime"
+LOG_DIR="$HOME/Library/Logs"
+LOG_FILE="$LOG_DIR/OmniRecomp.log"
 
-chmod +x "$APP_DIR"/*.command "$APP_DIR"/*.sh "$APP_DIR"/toolkits/*/*.command "$APP_DIR"/toolkits/*/*.sh 2>/dev/null || true
+mkdir -p "$LOG_DIR"
 
-find_python() {
-    for cand in "$RUNTIME_DIR/bin/python3" /opt/homebrew/bin/python3 /usr/local/bin/python3 "$(command -v python3 2>/dev/null)"; do
-        if [ -x "$cand" ] && "$cand" -c "import tkinter" >/dev/null 2>&1; then
-            echo "$cand"
-            return 0
-        fi
-    done
-    return 1
-}
-
-PY_BIN="$(find_python || true)"
-
-if [ -z "$PY_BIN" ]; then
-    osascript -e 'display notification "Installing portable Python + Tcl/Tk runtime (first launch only)..." with title "OmniRecomp Studio"' >/dev/null 2>&1 || true
-    ARCH="$(uname -m)"
-    if [ "$ARCH" = "arm64" ]; then
-        PY_URL="https://github.com"
-    else
-        PY_URL="https://github.com"
-    fi
-    TMP_TAR="/tmp/omnirecomp_py.tar.gz"
-    curl -fsSL "$PY_URL" -o "$TMP_TAR" >>"$LOG_FILE" 2>&1 && tar -xzf "$TMP_TAR" -C "$HOME/Library/Application Support/OmniRecomp" >>"$LOG_FILE" 2>&1
-    rm -f "$TMP_TAR"
-    PY_BIN="$(find_python || true)"
-fi
-
-if [ -z "$PY_BIN" ]; then
-    osascript -e 'display dialog "Automatic runtime setup failed. Check ~/Library/Logs/OmniRecomp.log or run Setup_Mac.command." buttons {"OK"} default button "OK" with title "OmniRecomp Setup Error"' >/dev/null 2>&1 || true
+if [ ! -x "$RUNTIME" ]; then
+    osascript -e 'display dialog "The bundled Python + Tcl/Tk runtime is missing. Download the packaged OmniRecomp macOS app from the repository Actions artifacts, or use a tagged release. The source checkout does not include the built runtime." buttons {"OK"} default button "OK" with title "OmniRecomp Runtime Missing"' >/dev/null 2>&1 || true
     exit 1
 fi
 
-"$PY_BIN" "$APP_DIR/omni_recomp.py" "$@" >"$LOG_FILE" 2>&1 || {
-    ERR_MSG=$(tail -n 8 "$LOG_FILE" | tr '"' "'")
-    osascript -e "display dialog \"OmniRecomp startup error:\n\n$ERR_MSG\" buttons {\"OK\"} default button \"OK\" with title \"OmniRecomp Error\"" >/dev/null 2>&1 || true
-    exit 1
-}
+# The app must work without Homebrew, a system Python, or a first-launch download.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+
+"$RUNTIME" "$@" >"$LOG_FILE" 2>&1
+STATUS=$?
+
+if [ "$STATUS" -ne 0 ]; then
+    osascript -e "display dialog \"OmniRecomp exited with code $STATUS. See ~/Library/Logs/OmniRecomp.log for details.\" buttons {\"OK\"} default button \"OK\" with title \"OmniRecomp Error\"" >/dev/null 2>&1 || true
+fi
+
+exit "$STATUS"

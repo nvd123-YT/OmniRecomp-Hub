@@ -1,4 +1,5 @@
-﻿#include "psp_window.h"
+#ifdef _WIN32
+#include "psp_window.h"
 #include <vector>
 #include <cstring>
 #include <windows.h>
@@ -147,3 +148,194 @@ void PspHostPlatform::shutdown() {
     if (g_hwo) { waveOutClose(g_hwo); g_hwo = nullptr; }
     if (g_hwnd) { DestroyWindow(g_hwnd); g_hwnd = nullptr; }
 }
+
+#else
+#include <SDL.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+static SDL_Window* g_psp_window = nullptr;
+static SDL_Renderer* g_psp_renderer = nullptr;
+static SDL_Texture* g_psp_texture = nullptr;
+static SDL_GameController* g_psp_controller = nullptr;
+static SDL_AudioDeviceID g_psp_audio_device = 0;
+static bool g_quit = false;
+static std::vector<uint32_t> g_rgba_buf(480 * 272, 0xFF000000u);
+
+void PspHostPlatform::init_window(const char* title, bool enable_gui) {
+    headless = !enable_gui;
+    if (SDL_WasInit(0) == 0) {
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+            std::fprintf(stderr, "[PSP host] SDL_Init failed: %s\\n", SDL_GetError());
+            headless = true;
+            return;
+        }
+    } else {
+        (void)SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
+    }
+
+    if (!headless) {
+        g_psp_window = SDL_CreateWindow(
+            title ? title : "PSP Recompilation",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 544,
+            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+        if (!g_psp_window) {
+            std::fprintf(stderr, "[PSP host] SDL_CreateWindow failed: %s\\n", SDL_GetError());
+            headless = true;
+        } else {
+            g_psp_renderer = SDL_CreateRenderer(g_psp_window, nullptr,
+                SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+            if (!g_psp_renderer) g_psp_renderer = SDL_CreateRenderer(g_psp_window, nullptr, SDL_RENDERER_SOFTWARE);
+            if (!g_psp_renderer) {
+                std::fprintf(stderr, "[PSP host] SDL_CreateRenderer failed: %s\\n", SDL_GetError());
+                SDL_DestroyWindow(g_psp_window);
+                g_psp_window = nullptr;
+                headless = true;
+            } else {
+                g_psp_texture = SDL_CreateTexture(g_psp_renderer, SDL_PIXELFORMAT_ARGB8888,
+                    SDL_TEXTUREACCESS_STREAMING, 480, 272);
+                if (!g_psp_texture) {
+                    std::fprintf(stderr, "[PSP host] SDL_CreateTexture failed: %s\\n", SDL_GetError());
+                    SDL_DestroyRenderer(g_psp_renderer);
+                    SDL_DestroyWindow(g_psp_window);
+                    g_psp_renderer = nullptr;
+                    g_psp_window = nullptr;
+                    headless = true;
+                }
+            }
+        }
+    }
+
+    SDL_AudioSpec wanted{};
+    wanted.freq = 44100;
+    wanted.format = AUDIO_S16SYS;
+    wanted.channels = 2;
+    wanted.samples = 1024;
+    g_psp_audio_device = SDL_OpenAudioDevice(nullptr, 0, &wanted, nullptr, 0);
+    if (g_psp_audio_device) SDL_PauseAudioDevice(g_psp_audio_device, 0);
+    else std::fprintf(stderr, "[PSP host] SDL audio unavailable: %s\\n", SDL_GetError());
+}
+
+bool PspHostPlatform::pump_messages() {
+    if (headless || !g_psp_window) return !g_quit;
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_QUIT ||
+            (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)) {
+            g_quit = true;
+        }
+    }
+    return !g_quit;
+}
+
+void PspHostPlatform::present_vram(const uint8_t* vram, uint32_t vram_size) {
+    if (headless || !g_psp_renderer || !g_psp_texture || !vram) return;
+    const uint32_t off = (fb_addr & 0x3FFFFFFFu) >= 0x04000000u
+        ? ((fb_addr & 0x3FFFFFFFu) - 0x04000000u) : 0;
+    for (int y = 0; y < 272; ++y) {
+        for (int x = 0; x < 480; ++x) {
+            const uint32_t idx = static_cast<uint32_t>(y * fb_stride + x);
+            uint32_t c = 0xFF000000u;
+            if (fb_pixel_format == 3 && off + idx * 4 + 4 <= vram_size) {
+                uint32_t pixel;
+                std::memcpy(&pixel, vram + off + idx * 4, 4);
+                c = 0xFF000000u | ((pixel & 0xFFu) << 16) | (pixel & 0xFF00u) | ((pixel >> 16) & 0xFFu);
+            } else if (fb_pixel_format == 0 && off + idx * 2 + 2 <= vram_size) {
+                uint16_t pixel;
+                std::memcpy(&pixel, vram + off + idx * 2, 2);
+                const uint32_t r = ((pixel & 0x1Fu) * 255u) / 31u;
+                const uint32_t g = (((pixel >> 5) & 0x3Fu) * 255u) / 63u;
+                const uint32_t b = (((pixel >> 11) & 0x1Fu) * 255u) / 31u;
+                c = 0xFF000000u | (r << 16) | (g << 8) | b;
+            }
+            g_rgba_buf[static_cast<size_t>(y * 480 + x)] = c;
+        }
+    }
+    SDL_UpdateTexture(g_psp_texture, nullptr, g_rgba_buf.data(), 480 * static_cast<int>(sizeof(uint32_t)));
+    SDL_SetRenderDrawColor(g_psp_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(g_psp_renderer);
+    SDL_RenderCopy(g_psp_renderer, g_psp_texture, nullptr, nullptr);
+    SDL_RenderPresent(g_psp_renderer);
+}
+
+PspPadState PspHostPlatform::poll_controller() {
+    PspPadState out{};
+    if (!g_psp_controller || !SDL_GameControllerGetAttached(g_psp_controller)) {
+        if (g_psp_controller) SDL_GameControllerClose(g_psp_controller);
+        g_psp_controller = nullptr;
+        for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+            if (SDL_IsGameController(i)) {
+                g_psp_controller = SDL_GameControllerOpen(i);
+                if (g_psp_controller) break;
+            }
+        }
+    }
+    SDL_GameControllerUpdate();
+    if (g_psp_controller) {
+        const auto down = [](SDL_GameControllerButton button) {
+            return SDL_GameControllerGetButton(g_psp_controller, button) != 0;
+        };
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_UP)) out.buttons |= PSP_CTRL_UP;
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) out.buttons |= PSP_CTRL_DOWN;
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_LEFT)) out.buttons |= PSP_CTRL_LEFT;
+        if (down(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) out.buttons |= PSP_CTRL_RIGHT;
+        if (down(SDL_CONTROLLER_BUTTON_A)) out.buttons |= PSP_CTRL_CROSS;
+        if (down(SDL_CONTROLLER_BUTTON_B)) out.buttons |= PSP_CTRL_CIRCLE;
+        if (down(SDL_CONTROLLER_BUTTON_X)) out.buttons |= PSP_CTRL_SQUARE;
+        if (down(SDL_CONTROLLER_BUTTON_Y)) out.buttons |= PSP_CTRL_TRIANGLE;
+        if (down(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) out.buttons |= PSP_CTRL_LTRIGGER;
+        if (down(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) out.buttons |= PSP_CTRL_RTRIGGER;
+        if (down(SDL_CONTROLLER_BUTTON_START)) out.buttons |= PSP_CTRL_START;
+        if (down(SDL_CONTROLLER_BUTTON_BACK)) out.buttons |= PSP_CTRL_SELECT;
+        if (down(SDL_CONTROLLER_BUTTON_GUIDE)) out.buttons |= PSP_CTRL_HOME;
+        out.lx = static_cast<uint8_t>((static_cast<int>(SDL_GameControllerGetAxis(g_psp_controller, SDL_CONTROLLER_AXIS_LEFTX)) + 32768) >> 8);
+        out.ly = static_cast<uint8_t>((32767 - static_cast<int>(SDL_GameControllerGetAxis(g_psp_controller, SDL_CONTROLLER_AXIS_LEFTY))) >> 8);
+    }
+
+    const Uint8* keys = SDL_GetKeyboardState(nullptr);
+    if (keys[SDL_SCANCODE_UP]) out.buttons |= PSP_CTRL_UP;
+    if (keys[SDL_SCANCODE_DOWN]) out.buttons |= PSP_CTRL_DOWN;
+    if (keys[SDL_SCANCODE_LEFT]) out.buttons |= PSP_CTRL_LEFT;
+    if (keys[SDL_SCANCODE_RIGHT]) out.buttons |= PSP_CTRL_RIGHT;
+    if (keys[SDL_SCANCODE_Z]) out.buttons |= PSP_CTRL_CROSS;
+    if (keys[SDL_SCANCODE_X]) out.buttons |= PSP_CTRL_CIRCLE;
+    if (keys[SDL_SCANCODE_C]) out.buttons |= PSP_CTRL_SQUARE;
+    if (keys[SDL_SCANCODE_V]) out.buttons |= PSP_CTRL_TRIANGLE;
+    if (keys[SDL_SCANCODE_Q]) out.buttons |= PSP_CTRL_LTRIGGER;
+    if (keys[SDL_SCANCODE_E]) out.buttons |= PSP_CTRL_RTRIGGER;
+    if (keys[SDL_SCANCODE_RETURN]) out.buttons |= PSP_CTRL_START;
+    if (keys[SDL_SCANCODE_BACKSPACE]) out.buttons |= PSP_CTRL_SELECT;
+
+    // WASD is the analog stick; arrow keys remain the independent D-pad.
+    int analog_x = 0, analog_y = 0;
+    if (keys[SDL_SCANCODE_A]) analog_x = -32768;
+    else if (keys[SDL_SCANCODE_D]) analog_x = 32767;
+    if (keys[SDL_SCANCODE_W]) analog_y = -32768;
+    else if (keys[SDL_SCANCODE_S]) analog_y = 32767;
+    out.lx = analog_x == 0 ? 128u : static_cast<uint8_t>((analog_x + 32768) >> 8);
+    out.ly = analog_y == 0 ? 128u : static_cast<uint8_t>((32767 - analog_y) >> 8);
+    return out;
+}
+
+void PspHostPlatform::play_audio_pcm16(const int16_t* samples, int sample_count, int channels) {
+    if (headless || !samples || sample_count <= 0 || !g_psp_audio_device) return;
+    const uint32_t bytes = static_cast<uint32_t>(sample_count * channels * static_cast<int>(sizeof(int16_t)));
+    if (SDL_GetQueuedAudioSize(g_psp_audio_device) > 352800u) SDL_ClearQueuedAudio(g_psp_audio_device);
+    if (SDL_QueueAudio(g_psp_audio_device, samples, bytes) != 0)
+        std::fprintf(stderr, "[PSP host] audio queue failed: %s\\n", SDL_GetError());
+}
+
+void PspHostPlatform::shutdown() {
+    if (g_psp_audio_device) {
+        SDL_ClearQueuedAudio(g_psp_audio_device);
+        SDL_CloseAudioDevice(g_psp_audio_device);
+        g_psp_audio_device = 0;
+    }
+    if (g_psp_controller) { SDL_GameControllerClose(g_psp_controller); g_psp_controller = nullptr; }
+    if (g_psp_texture) { SDL_DestroyTexture(g_psp_texture); g_psp_texture = nullptr; }
+    if (g_psp_renderer) { SDL_DestroyRenderer(g_psp_renderer); g_psp_renderer = nullptr; }
+    if (g_psp_window) { SDL_DestroyWindow(g_psp_window); g_psp_window = nullptr; }
+}
+#endif

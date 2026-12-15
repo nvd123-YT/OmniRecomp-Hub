@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
-cd "$(dirname "$0")"
-python3 xbox_studio.py "$@"
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SCRIPT_DIR/../launch_with_runtime.sh" "$SCRIPT_DIR/xbox_studio.py" "$@"

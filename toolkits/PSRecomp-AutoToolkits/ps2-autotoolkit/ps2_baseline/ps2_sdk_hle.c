@@ -1,5 +1,9 @@
 ﻿#define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <SDL.h>
+#endif
 #include <mmsystem.h>
 #include <xinput.h>
 #include <stdio.h>
@@ -117,7 +121,11 @@ static void handle_libgraph(int ord) {
             g_frame_counter++;
             ps2_fire_vblank_handlers();
             ps2_host_pump_frame();
+            #ifdef _WIN32
             Sleep(16);
+#else
+            SDL_Delay(16);
+#endif
             g_ee.r[2].u64[0] = (g_frame_counter & 1u);
             break;
         case 4: /* sceGsSyncPath(mode, timeout) */
@@ -330,6 +338,7 @@ static void handle_libpad2(int ord) {
                 rx = (uint8_t)((xs.Gamepad.sThumbRX + 32768) >> 8);
                 ry = (uint8_t)((32767 - xs.Gamepad.sThumbRY) >> 8);
             }
+#ifdef _WIN32
             if (GetAsyncKeyState(VK_RETURN) & 0x8000) btns &= ~(1u << 3);
             if (GetAsyncKeyState('Z') & 0x8000)       btns &= ~(1u << 14);
             if (GetAsyncKeyState('X') & 0x8000)       btns &= ~(1u << 13);
@@ -339,6 +348,18 @@ static void handle_libpad2(int ord) {
             if (GetAsyncKeyState(VK_DOWN) & 0x8000)   btns &= ~(1u << 6);
             if (GetAsyncKeyState(VK_LEFT) & 0x8000)   btns &= ~(1u << 7);
             if (GetAsyncKeyState(VK_RIGHT) & 0x8000)  btns &= ~(1u << 5);
+#else
+            const Uint8* keys = SDL_GetKeyboardState(NULL);
+            if (keys[SDL_SCANCODE_RETURN]) btns &= ~(1u << 3);
+            if (keys[SDL_SCANCODE_Z]) btns &= ~(1u << 14);
+            if (keys[SDL_SCANCODE_X]) btns &= ~(1u << 13);
+            if (keys[SDL_SCANCODE_C]) btns &= ~(1u << 15);
+            if (keys[SDL_SCANCODE_V]) btns &= ~(1u << 12);
+            if (keys[SDL_SCANCODE_UP]) btns &= ~(1u << 4);
+            if (keys[SDL_SCANCODE_DOWN]) btns &= ~(1u << 6);
+            if (keys[SDL_SCANCODE_LEFT]) btns &= ~(1u << 7);
+            if (keys[SDL_SCANCODE_RIGHT]) btns &= ~(1u << 5);
+#endif
             out[2] = (uint8_t)(btns & 0xFFu); out[3] = (uint8_t)(btns >> 8);
             out[4] = rx; out[5] = ry; out[6] = lx; out[7] = ly;
         }

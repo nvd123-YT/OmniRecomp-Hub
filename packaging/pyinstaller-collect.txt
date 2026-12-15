@@ -1,0 +1,8 @@
+# Top-level import packages to collect completely with PyInstaller.
+# Keep in sync with packaging/runtime-requirements.txt and any toolkit requirements.
+Crypto
+capstone
+construct
+tabulate
+tqdm
+PIL

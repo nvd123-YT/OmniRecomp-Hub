@@ -21,7 +21,7 @@ if(GEN_SRCS)
         ps2_cpp/include
         port/gen
     )
-    target_link_libraries(ps2_recomp PRIVATE ps2_core opengl32 ws2_32 winmm xinput)
+    target_link_libraries(ps2_recomp PRIVATE ps2_core)
     if(MSVC)
         target_compile_options(ps2_recomp PRIVATE /Od /W1 /MP)
     endif()

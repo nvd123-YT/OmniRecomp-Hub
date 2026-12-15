@@ -1,22 +1,40 @@
 ﻿#include "ps2_render_audit.hpp"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <gl/gl.h>
+#else
+#include <SDL.h>
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#else
+#include <GL/gl.h>
+#endif
+#include <cstdlib>
+#endif
 #include <cstring>
 #include <cstdio>
 #include <algorithm>
 #include "ps2_gs.hpp"
-
-#pragma comment(lib, "opengl32.lib")
 
 namespace ps2 {
 
 GraphicsSynthesizer::GraphicsSynthesizer() : vram_(kVramSize, 0), tex_rgba_(1024u * 1024u, 0xFFFFFFFFu) {}
 
 GraphicsSynthesizer::~GraphicsSynthesizer() {
+#ifdef _WIN32
     if (hrc_) { wglMakeCurrent(nullptr, nullptr); wglDeleteContext(static_cast<HGLRC>(hrc_)); }
     if (hwnd_ && hdc_) ReleaseDC(static_cast<HWND>(hwnd_), static_cast<HDC>(hdc_));
     if (hwnd_) DestroyWindow(static_cast<HWND>(hwnd_));
+#else
+    if (hrc_) {
+        SDL_GL_MakeCurrent(static_cast<SDL_Window*>(hwnd_), static_cast<SDL_GLContext>(hrc_));
+        if (gl_tex_) glDeleteTextures(1, &gl_tex_);
+        SDL_GL_DeleteContext(static_cast<SDL_GLContext>(hrc_));
+    }
+    if (hwnd_) SDL_DestroyWindow(static_cast<SDL_Window*>(hwnd_));
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+#endif
 }
 
 uint32_t GraphicsSynthesizer::read_priv(uint32_t addr) {
@@ -198,33 +216,122 @@ void GraphicsSynthesizer::submit_gif_packet(const uint8_t* data, uint32_t qwc) {
     csr_ |= 0x00000002u;
 }
 
+#ifdef _WIN32
 static LRESULT CALLBACK cpp_gs_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_CLOSE || msg == WM_DESTROY) { ExitProcess(0); return 0; }
     if (msg == WM_SIZE && wglGetCurrentContext() && LOWORD(lp) > 0 && HIWORD(lp) > 0) glViewport(0, 0, LOWORD(lp), HIWORD(lp));
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
+#endif
 
 void GraphicsSynthesizer::init_window(const char* title, int width, int height, bool fullscreen) {
+    win_w_ = (width > 0) ? width : 640;
+    win_h_ = (height > 0) ? height : 448;
+#ifdef _WIN32
     (void)fullscreen;
-    win_w_ = (width > 0) ? width : 640; win_h_ = (height > 0) ? height : 448;
-    WNDCLASSA wc{}; wc.lpfnWndProc = cpp_gs_wnd_proc; wc.hInstance = GetModuleHandleA(nullptr); wc.hCursor = LoadCursorA(nullptr, IDC_ARROW); wc.lpszClassName = "PSU_CPP_GS_WND";
+    WNDCLASSA wc{};
+    wc.lpfnWndProc = cpp_gs_wnd_proc;
+    wc.hInstance = GetModuleHandleA(nullptr);
+    wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+    wc.lpszClassName = "PSU_CPP_GS_WND";
     RegisterClassA(&wc);
-    RECT rc{0, 0, win_w_, win_h_}; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND hwnd = CreateWindowA("PSU_CPP_GS_WND", title ? title : "PS2 Native Recompilation", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, wc.hInstance, nullptr);
+    RECT rc{0, 0, win_w_, win_h_};
+    AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    HWND hwnd = CreateWindowA("PSU_CPP_GS_WND", title ? title : "PS2 Native Recompilation",
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
+        rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) { std::fprintf(stderr, "[video] CreateWindow failed (%lu)\\n", GetLastError()); return; }
     HDC hdc = GetDC(hwnd);
     PIXELFORMATDESCRIPTOR pfd{sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER, PFD_TYPE_RGBA, 32};
     SetPixelFormat(hdc, ChoosePixelFormat(hdc, &pfd), &pfd);
-    HGLRC hrc = wglCreateContext(hdc); wglMakeCurrent(hdc, hrc);
+    HGLRC hrc = wglCreateContext(hdc);
+    if (!hrc || !wglMakeCurrent(hdc, hrc)) {
+        std::fprintf(stderr, "[video] WGL context creation failed\\n");
+        if (hrc) wglDeleteContext(hrc);
+        ReleaseDC(hwnd, hdc);
+        DestroyWindow(hwnd);
+        return;
+    }
     hwnd_ = hwnd; hdc_ = hdc; hrc_ = hrc;
-    glViewport(0, 0, win_w_, win_h_); glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0.0, 640.0, 448.0, 0.0, -1.0, 1.0);
-    glMatrixMode(GL_MODELVIEW); glLoadIdentity(); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f); glClear(GL_COLOR_BUFFER_BIT); SwapBuffers(hdc);
+    glViewport(0, 0, win_w_, win_h_);
+#else
+    if (SDL_WasInit(0) == 0) {
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+            std::fprintf(stderr, "[video] SDL_Init failed: %s\\n", SDL_GetError());
+            return;
+        }
+    } else if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+        std::fprintf(stderr, "[video] SDL video initialization failed: %s\\n", SDL_GetError());
+        return;
+    }
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_Window* window = SDL_CreateWindow(
+        title ? title : "PS2 Native Recompilation",
+        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, win_w_, win_h_, flags);
+    if (!window) {
+        std::fprintf(stderr, "[video] SDL_CreateWindow failed: %s\\n", SDL_GetError());
+        return;
+    }
+    SDL_GLContext context = SDL_GL_CreateContext(window);
+    if (!context || SDL_GL_MakeCurrent(window, context) != 0) {
+        std::fprintf(stderr, "[video] SDL OpenGL context creation failed: %s\\n", SDL_GetError());
+        if (context) SDL_GL_DeleteContext(context);
+        SDL_DestroyWindow(window);
+        return;
+    }
+    hwnd_ = window;
+    hrc_ = context;
+    (void)SDL_GL_SetSwapInterval(1);
+    SDL_GetWindowSize(window, &win_w_, &win_h_);
+    glViewport(0, 0, win_w_, win_h_);
+#endif
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, 640.0, 448.0, 0.0, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+#ifdef _WIN32
+    SwapBuffers(static_cast<HDC>(hdc_));
+#else
+    SDL_GL_SwapWindow(static_cast<SDL_Window*>(hwnd_));
+#endif
 }
 
 void GraphicsSynthesizer::pump_frame() {
+#ifdef _WIN32
     MSG msg;
-    while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+    while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
     if (hdc_) SwapBuffers(static_cast<HDC>(hdc_));
+#else
+    if (!hwnd_ || !hrc_) return;
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_QUIT ||
+            (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)) {
+            std::exit(0);
+        }
+        if (event.type == SDL_WINDOWEVENT &&
+            (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+             event.window.event == SDL_WINDOWEVENT_RESIZED)) {
+            SDL_GL_MakeCurrent(static_cast<SDL_Window*>(hwnd_), static_cast<SDL_GLContext>(hrc_));
+            glViewport(0, 0, event.window.data1, event.window.data2);
+        }
+    }
+    SDL_GL_MakeCurrent(static_cast<SDL_Window*>(hwnd_), static_cast<SDL_GLContext>(hrc_));
+    SDL_GL_SwapWindow(static_cast<SDL_Window*>(hwnd_));
+#endif
 }
 
 } // namespace ps2

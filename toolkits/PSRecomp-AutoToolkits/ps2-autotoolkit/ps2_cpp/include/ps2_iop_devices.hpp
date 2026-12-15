@@ -50,7 +50,7 @@ private:
     std::array<StreamHandle, 64> streams_{};
     uint32_t next_stream_fd_ = 8u;
     uint32_t last_stream_lba_ = 0u;
-    void* wave_out_ = nullptr;
+    void* wave_out_ = nullptr; // WinMM handle on Windows\n    uint32_t audio_device_ = 0; // SDL queued-audio device on macOS/Linux\n    void* controller_ = nullptr; // SDL_GameController on macOS/Linux
 };
 
 } // namespace ps2
