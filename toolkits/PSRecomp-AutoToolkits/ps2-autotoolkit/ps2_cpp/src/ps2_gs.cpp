@@ -33,7 +33,7 @@ GraphicsSynthesizer::~GraphicsSynthesizer() {
         SDL_GL_DeleteContext(static_cast<SDL_GLContext>(hrc_));
     }
     if (hwnd_) SDL_DestroyWindow(static_cast<SDL_Window*>(hwnd_));
-    SDL_Quit();
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
 #endif
 }
 
