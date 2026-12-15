@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: omni-recomp-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-macos-app:
     name: Build ${{ matrix.arch }} app (Python + Tcl/Tk bundled)
