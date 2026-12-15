@@ -88,6 +88,14 @@ jobs:
           # Ensure the app architecture matches the runner used to build it.
           lipo -verify_arch "${{ matrix.arch }}" "$RUNTIME/OmniRecompRuntime"
 
+          # Prove a toolkit launcher can locate and execute the Python runtime
+          # inside the staged app without a system Python on PATH.
+          TOOLKITS="$RUNTIME/_internal/toolkits"
+          test -f "$TOOLKITS/launch_with_runtime.sh"
+          chmod +x "$TOOLKITS/launch_with_runtime.sh"
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$TOOLKITS/launch_with_runtime.sh" \
+            "$TOOLKITS/NintendoRecomp-AutoToolkits/nintendo_studio.py" --help >/dev/null
+
           # These runs use a restricted PATH: no Homebrew or separately-installed Python.
           PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" --tk-smoke-test
           PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" --runtime-dependency-smoke-test
