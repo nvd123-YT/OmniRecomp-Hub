@@ -63,7 +63,12 @@ def main():
         f'dc_1st_read_lifted(ctx, tracer); return 0; }}\n',
         encoding="utf-8",
     )
-    (out_dir / "CMakeLists.txt").write_text(f"cmake_minimum_required(VERSION 3.20)\nproject({safe}_DreamcastRecomp LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 20)\nadd_executable(${{PROJECT_NAME}} src/main.cpp src/sh4_recomp_unit.cpp)\n", encoding="utf-8")
+    (out_dir / "CMakeLists.txt").write_text(f"cmake_minimum_required(VERSION 3.20)\nproject({safe}_DreamcastRecomp LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 20)\nadd_executable(${{PROJECT_NAME}} src/main.cpp src/sh4_recomp_unit.cpp)\n"
+        f"if(UNIX)\\n"
+        f"    find_package(PkgConfig REQUIRED)\\n"
+        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\\n"
+        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\\n"
+        f"endif()\\n", encoding="utf-8")
     print(f"[OK] Scaffolded & SH-4 lifted Sega Dreamcast project for {src.stem} ({640*args.res_scale}x{480*args.res_scale}).")
     if args.build:
         subprocess.run(["cmake", "-S", str(out_dir), "-B", str(out_dir / "build")], check=True)
