@@ -99,7 +99,7 @@ int NetworkAdapter::alloc_fd(uintptr_t raw) {
         if (!used_[i]) {
             used_[i] = true;
             socks_[i] = raw;
-#ifndef _WIN32
+#if defined(SO_NOSIGPIPE)
             int one = 1;
             (void)setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
@@ -192,7 +192,13 @@ int NetworkAdapter::sock_connect(int fd, uint32_t ip_net, uint16_t port_net) {
 int NetworkAdapter::sock_send(int fd, const void* buf, int len) {
     const socket_t s = static_cast<socket_t>(get_sock(fd));
     if (s == kInvalidSocket || !buf || len < 0) return -1;
-    const int rc = static_cast<int>(::send(s, static_cast<const char*>(buf), len, 0));
+    const int rc = static_cast<int>(::send(s, static_cast<const char*>(buf), len,
+#ifdef MSG_NOSIGNAL
+        MSG_NOSIGNAL
+#else
+        0
+#endif
+    ));
     if (rc < 0) last_err_ = last_socket_error();
     return rc;
 }
