@@ -7,6 +7,7 @@ on:
 jobs:
   verify-all-in-one:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
