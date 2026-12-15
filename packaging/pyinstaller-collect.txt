@@ -5,3 +5,4 @@ capstone
 construct
 tabulate
 tqdm
+PIL
