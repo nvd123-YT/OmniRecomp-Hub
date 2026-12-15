@@ -101,11 +101,11 @@ def main():
         f"cmake_minimum_required(VERSION 3.20)\n"
         f"project({safe_name}_Switch2Recomp LANGUAGES CXX)\n"
         f"set(CMAKE_CXX_STANDARD 20)\n"
-        f"add_executable(${{PROJECT_NAME}} src/main.cpp src/nso_recomp_unit.cpp)\n"\n        f"if(UNIX)\\n"
-        f"    find_package(PkgConfig REQUIRED)\\n"
-        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\\n"
-        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\\n"
-        f"endif()\\n"
+        f"add_executable(${{PROJECT_NAME}} src/main.cpp src/nso_recomp_unit.cpp)\n"\n        f"if(UNIX)\n"
+        f"    find_package(PkgConfig REQUIRED)\n"
+        f"    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)\n"
+        f"    target_link_libraries(${{PROJECT_NAME}} PRIVATE PkgConfig::SDL2)\n"
+        f"endif()\n"
 
         encoding="utf-8",
     )
