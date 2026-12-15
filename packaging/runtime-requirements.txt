@@ -1,0 +1,8 @@
+# Python libraries needed by the bundled toolkit runtime.
+# Mirrored from the PS3 toolkit's declared runtime requirements.
+pycryptodome>=3.19
+capstone>=5.0
+construct>=2.10
+tabulate>=0.9
+tqdm>=4.65
+Pillow>=12.0

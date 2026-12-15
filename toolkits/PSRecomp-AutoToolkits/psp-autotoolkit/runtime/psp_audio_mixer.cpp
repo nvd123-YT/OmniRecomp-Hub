@@ -156,6 +156,7 @@ void PspAudioMixer::sas_core_mix(const uint8_t* ram, uint32_t ram_base, uint32_t
         }
     }
 }
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -250,6 +251,52 @@ static bool decode_with_wmf(const uint8_t* data, uint32_t size, std::vector<int1
     mem_stream->Release();
     return !out_pcm.empty();
 }
+#else
+#include <SDL.h>
+#include <limits>
+
+static bool decode_with_sdl_wave(const uint8_t* data, uint32_t size, std::vector<int16_t>& out_pcm) {
+    if (!data || size == 0 || size > static_cast<uint32_t>(std::numeric_limits<int>::max())) return false;
+    SDL_RWops* rw = SDL_RWFromConstMem(data, static_cast<int>(size));
+    if (!rw) return false;
+    SDL_AudioSpec source{};
+    Uint8* decoded = nullptr;
+    Uint32 decoded_size = 0;
+    if (!SDL_LoadWAV_RW(rw, 1, &source, &decoded, &decoded_size)) return false;
+
+    SDL_AudioCVT cvt{};
+    const int convert = SDL_BuildAudioCVT(&cvt, source.format, source.channels, source.freq,
+                                         AUDIO_S16SYS, 2, 44100);
+    bool ok = convert >= 0;
+    out_pcm.clear();
+    if (ok && convert == 0) {
+        const size_t count = decoded_size / sizeof(int16_t);
+        out_pcm.resize(count);
+        if (decoded_size) std::memcpy(out_pcm.data(), decoded, decoded_size);
+    } else if (ok) {
+        if (decoded_size > static_cast<Uint32>(std::numeric_limits<int>::max() / std::max(1, cvt.len_mult))) {
+            ok = false;
+        } else {
+            cvt.len = static_cast<int>(decoded_size);
+            cvt.buf = static_cast<Uint8*>(SDL_malloc(static_cast<size_t>(cvt.len) * static_cast<size_t>(cvt.len_mult)));
+            if (!cvt.buf) {
+                ok = false;
+            } else {
+                std::memcpy(cvt.buf, decoded, decoded_size);
+                if (SDL_ConvertAudio(&cvt) != 0 || cvt.len_cvt < 0 || (cvt.len_cvt % 2) != 0) {
+                    ok = false;
+                } else {
+                    out_pcm.resize(static_cast<size_t>(cvt.len_cvt) / sizeof(int16_t));
+                    if (cvt.len_cvt) std::memcpy(out_pcm.data(), cvt.buf, static_cast<size_t>(cvt.len_cvt));
+                }
+                SDL_free(cvt.buf);
+            }
+        }
+    }
+    SDL_FreeWAV(decoded);
+    return ok && !out_pcm.empty();
+}
+#endif
 
 int PspAudioMixer::bgm_open_stream(const uint8_t* data, uint32_t size) {
     int slot = -1;
@@ -261,7 +308,11 @@ int PspAudioMixer::bgm_open_stream(const uint8_t* data, uint32_t size) {
     bgm_streams[slot].active = true;
     bgm_streams[slot].read_cursor = 0;
     bgm_streams[slot].pcm_stereo.clear();
+#ifdef _WIN32
     decode_with_wmf(data, size, bgm_streams[slot].pcm_stereo);
+#else
+    decode_with_sdl_wave(data, size, bgm_streams[slot].pcm_stereo);
+#endif
     return slot;
 }
 

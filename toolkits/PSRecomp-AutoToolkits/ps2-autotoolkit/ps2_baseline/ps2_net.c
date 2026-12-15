@@ -1,14 +1,47 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#else
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <sys/select.h>
+#include <sys/fcntl.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
+#include <errno.h>
+#include <strings.h>
+typedef int SOCKET;
+typedef int WSADATA;
+typedef unsigned long u_long;
+typedef socklen_t ps2_socklen_t;
+#define INVALID_SOCKET (-1)
+#define closesocket close
+#define WSAStartup(version, data) ((void)(version), (void)(data), 0)
+#define WSACleanup() ((void)0)
+#define MAKEWORD(a, b) 0
+#define WSAGetLastError() errno
+#define WSAEWOULDBLOCK EWOULDBLOCK
+#define WSAEINPROGRESS EINPROGRESS
+#define ioctlsocket(fd, command, value) ioctl((fd), (command), (value))
+#define _stricmp strcasecmp
+#endif
+#ifdef _WIN32
+typedef int ps2_socklen_t;
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ps2_ee.h"
 #include "ps2_net.h"
 
+#ifdef _MSC_VER
 #pragma comment(lib, "ws2_32.lib")
+#endif
 
 static int g_wsa_ready = 0;
 static SOCKET g_socks[256];
@@ -19,9 +52,13 @@ static uint16_t g_custom_server_port = 0;
 
 static void load_network_config(void) {
     char cfg_path[512];
+#ifdef _WIN32
     GetModuleFileNameA(NULL, cfg_path, sizeof(cfg_path));
     char *sl = strrchr(cfg_path, '\\');
     if (sl) strcpy(sl + 1, "psu_server.ini");
+#else
+    snprintf(cfg_path, sizeof(cfg_path), "psu_server.ini");
+#endif
     FILE *f = fopen(cfg_path, "r");
     if (!f) return;
     char line[256];
@@ -156,7 +193,7 @@ void ps2_net_dispatch(int lib_id, int ord_idx) {
         case 7: {
             SOCKET s = get_sock((int)a0);
             struct sockaddr_in sa;
-            int salen = sizeof(sa);
+            ps2_socklen_t salen = (ps2_socklen_t)sizeof(sa);
             SOCKET cs = (s != INVALID_SOCKET) ? accept(s, (struct sockaddr *)&sa, &salen) : INVALID_SOCKET;
             int cfd = alloc_fd(cs);
             if (cfd > 0 && a1) win_to_ps2_sockaddr(&sa, a1);
@@ -241,16 +278,24 @@ void ps2_net_dispatch(int lib_id, int ord_idx) {
             uint32_t *pe = a3 ? (uint32_t *)ps2_ptr(a3) : NULL;
             int max_fd = (int)a0;
             if (max_fd > 256) max_fd = 256;
+            int select_nfds = 0;
             for (int i = 1; i < max_fd; i++) {
                 SOCKET s = get_sock(i);
                 if (s == INVALID_SOCKET) continue;
                 if (pr && (pr[i >> 5] & (1u << (i & 31)))) FD_SET(s, &rfds);
                 if (pw && (pw[i >> 5] & (1u << (i & 31)))) FD_SET(s, &wfds);
                 if (pe && (pe[i >> 5] & (1u << (i & 31)))) FD_SET(s, &efds);
+#ifndef _WIN32
+                if ((int)s + 1 > select_nfds) select_nfds = (int)s + 1;
+#endif
             }
             struct timeval tv = {0, 0};
             if (a4 && ps2_ptr(a4)) { tv.tv_sec = (long)ps2_rd32(a4); tv.tv_usec = (long)ps2_rd32(a4 + 4); }
+#ifdef _WIN32
             int rc = select(0, pr ? &rfds : NULL, pw ? &wfds : NULL, pe ? &efds : NULL, a4 ? &tv : NULL);
+#else
+            int rc = select(select_nfds, pr ? &rfds : NULL, pw ? &wfds : NULL, pe ? &efds : NULL, a4 ? &tv : NULL);
+#endif
             if (pr) memset(pr, 0, 32);
             if (pw) memset(pw, 0, 32);
             if (pe) memset(pe, 0, 32);

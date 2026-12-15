@@ -4,6 +4,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1]))
+from build_environment import check_build_environment
+from emit_user_bundle import emit_user_bundle
 TOOLKIT_MAP = {
     "Master System / Game Gear": ROOT / "sega-8bit-autotoolkit" / "sega_8bit_autotoolkit.py",
     "Genesis / Mega Drive / Sega CD / 32X": ROOT / "sega-16bit-32x-autotoolkit" / "sega_16bit_32x_autotoolkit.py",
@@ -53,8 +56,13 @@ def launch_gui():
             return
         cmd = [sys.executable, str(TOOLKIT_MAP[sys_var.get()]), "-i", in_var.get(), "-o", out_var.get()]
         if build_var.get():
+            build_error = check_build_environment()
+            if build_error:
+                messagebox.showerror("Build Tools Required", build_error)
+                return
             cmd.append("--build")
         subprocess.Popen(cmd)
+        emit_user_bundle(Path(out_var.get()), Path(in_var.get()).stem)
 
     tk.Label(root, text="Sega ROM or Disc Image (Master System / Game Gear / Genesis / Sega CD / 32X / Saturn / Dreamcast):").pack(anchor="w", padx=12, pady=(10, 0))
     f1 = tk.Frame(root); f1.pack(fill="x", padx=12)
@@ -84,11 +92,17 @@ def main():
     p.add_argument("--system", choices=list(TOOLKIT_MAP.keys()))
     p.add_argument("--build", action="store_true")
     args = p.parse_args()
-    plat = args.system or detect_sega_platform(Path(args.input).resolve())
-    cmd = [sys.executable, str(TOOLKIT_MAP[plat]), "-i", args.input, "-o", args.out]
+    target = Path(args.input).resolve()
+    plat = args.system or detect_sega_platform(target)
+    cmd = [sys.executable, str(TOOLKIT_MAP[plat]), "-i", str(target), "-o", args.out]
     if args.build:
+        build_error = check_build_environment()
+        if build_error:
+            p.error(build_error)
         cmd.append("--build")
-    sys.exit(subprocess.run(cmd).returncode)
+    result = subprocess.run(cmd).returncode
+    emit_user_bundle(Path(args.out), target.stem)
+    sys.exit(result)
 
 if __name__ == "__main__":
     main()

@@ -1,32 +1,80 @@
 ﻿name: OmniRecomp All-in-One Cross-Platform CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: omni-recomp-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify-all-in-one:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
+      - name: Install macOS SDL2 build dependency
+        if: runner.os == 'macOS'
+        run: brew install sdl2 pkg-config
+
+      - name: Install Linux SDL2 build dependency
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev pkg-config
+
       - name: Compile-Check All 5 Bundled Suites
         run: python -m compileall -q .
 
-      - name: Verify macOS .app Bundle & Permissions (macOS Only)
+      - name: Audit bundled toolkit dependencies
+        run: python packaging/audit_toolkit_imports.py
+
+      - name: Verify macOS app delegates to its bundled runtime
         if: runner.os == 'macOS'
         run: |
           chmod +x OmniRecomp.app/Contents/MacOS/OmniRecomp Setup_Mac.command Launch_OmniRecomp.command launch_omni_recomp.sh
           test -x OmniRecomp.app/Contents/MacOS/OmniRecomp
           test -f OmniRecomp.app/Contents/Info.plist
-          python3 -c "import pathlib; pathlib.Path('mac_test.nes').write_bytes(b'NES\x1a\x02\x01' + b'\x00'*32778)"
-          ./OmniRecomp.app/Contents/MacOS/OmniRecomp -i mac_test.nes -o build/mac_out_nes --build
+          grep -Fq 'Contents/Resources/OmniRecompRuntime/OmniRecompRuntime' OmniRecomp.app/Contents/MacOS/OmniRecomp
+          ! grep -Eq 'find_python|PY_URL|curl -fsSL|tar -xzf' OmniRecomp.app/Contents/MacOS/OmniRecomp
+          grep -Fq 'open "$APP_DIR/OmniRecomp.app" --args' Launch_OmniRecomp.command
+
+      - name: Verify Finder toolkit launchers and shell syntax
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n toolkits/launch_with_runtime.sh
+          while IFS= read -r -d '' launcher; do
+            bash -n "$launcher"
+          done < <(find toolkits -type f \( -name '*.command' -o -name '*.sh' \) -print0)
+          for launcher in \
+            toolkits/Arcade-LegacyPC-AutoToolkits/Launch_ArcadeWin9x.command \
+            toolkits/NintendoRecomp-AutoToolkits/Launch_NintendoStudio.command \
+            toolkits/PSRecomp-AutoToolkits/Launch_RecompStudio.command \
+            toolkits/SegaRecomp-AutoToolkits/Launch_SegaStudio.command \
+            toolkits/XboxRecomp-AutoToolkits/Launch_XboxStudio.command \
+            toolkits/PSRecomp-AutoToolkits/ps3-autotoolkit/Launch_PS3_Toolkit.command \
+            toolkits/PSRecomp-AutoToolkits/ps4-autotoolkit/Launch_PS4_Toolkit.command \
+            toolkits/PSRecomp-AutoToolkits/ps5-autotoolkit/Launch_PS5_Toolkit.command \
+            toolkits/PSRecomp-AutoToolkits/psp-autotoolkit/Launch_PSP_Toolkit.command \
+            toolkits/PSRecomp-AutoToolkits/psvita-autotoolkit/Launch_PSVita_Toolkit.command \
+            toolkits/PSRecomp-AutoToolkits/psx-autotoolkit/Launch_PSX_Toolkit.command; do
+            test -f "$launcher"
+          done
+
+      - name: Verify generated game build scripts and platform matrix
+        run: |
+          python -c "import tempfile; from pathlib import Path; from emit_user_bundle import emit_user_bundle; d=tempfile.TemporaryDirectory(); p=Path(d.name); emit_user_bundle(p, 'CI Smoke'); w=(p/'.github/workflows/build-recompiled-game.yml').read_text(encoding='utf-8'); assert all(t in w for t in ('windows-x64','macos-arm64','macos-x86_64','linux-x64')); assert (p/'Build_And_Run.bat').is_file(); assert (p/'build_and_run.sh').is_file(); assert 'CMake 3.24' in (p/'HOW_TO_PLAY.txt').read_text(encoding='utf-8'); d.cleanup()"
 
       - name: End-to-End Cross-Suite Smoke Test
         run: |

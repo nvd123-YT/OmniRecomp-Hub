@@ -1,22 +1,20 @@
-﻿#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #include "ps2_ee_kernel.hpp"
+#include <chrono>
 
 namespace ps2 {
 
 EeKernel::EeKernel() : semas_(128) {
-    LARGE_INTEGER f{}, b{};
-    QueryPerformanceFrequency(&f);
-    QueryPerformanceCounter(&b);
-    qpc_freq_ = f.QuadPart ? f.QuadPart : 10000000LL;
-    qpc_boot_ = b.QuadPart;
+    qpc_boot_ = std::chrono::steady_clock::now().time_since_epoch().count();
+    qpc_freq_ = static_cast<int64_t>(std::chrono::steady_clock::period::den) /
+                static_cast<int64_t>(std::chrono::steady_clock::period::num);
+    if (qpc_freq_ <= 0) qpc_freq_ = 1000000000LL;
 }
 
 uint32_t EeKernel::cop0_count() const {
-    LARGE_INTEGER now{};
-    QueryPerformanceCounter(&now);
-    const double sec = static_cast<double>(now.QuadPart - qpc_boot_) / static_cast<double>(qpc_freq_);
-    return static_cast<uint32_t>(sec * 294912000.0); // 294.912 MHz EE clock
+    const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+    const double seconds = static_cast<double>(now - qpc_boot_) /
+                           static_cast<double>(qpc_freq_);
+    return static_cast<uint32_t>(seconds * 294912000.0);
 }
 
 uint32_t EeKernel::read_timer_or_intc(uint32_t addr) {

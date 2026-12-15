@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-cd "$(dirname "$0")"
-python3 omni_recomp.py "$@"
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+open "$APP_DIR/OmniRecomp.app" --args "$@"

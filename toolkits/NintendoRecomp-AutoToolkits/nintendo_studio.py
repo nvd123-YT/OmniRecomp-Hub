@@ -7,6 +7,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1]))
+from build_environment import check_build_environment
+from emit_user_bundle import emit_user_bundle
 
 TOOLKIT_MAP = {
     "NES / SNES": ROOT / "nintendo-8-16bit-autotoolkit" / "nintendo_8_16bit_autotoolkit.py",
@@ -101,8 +104,13 @@ def launch_gui():
             return
         cmd = [sys.executable, str(script), "-i", in_var.get(), "-o", out_var.get()]
         if build_var.get():
+            build_error = check_build_environment()
+            if build_error:
+                messagebox.showerror("Build Tools Required", build_error)
+                return
             cmd.append("--build")
         subprocess.Popen(cmd)
+        emit_user_bundle(Path(out_var.get()), Path(in_var.get()).stem)
 
     tk.Label(root, text="Game File or Folder (NES / SNES / GB / GBA / N64 / DS / 3DS / GC / Wii / Wii U / Switch / Switch 2):").pack(anchor="w", padx=12, pady=(10, 0))
     f1 = tk.Frame(root)
@@ -143,8 +151,13 @@ def main():
     print(f"[NINTENDO STUDIO] Auto-detected {platform} -> {script}")
     cmd = [sys.executable, str(script), "-i", str(target), "-o", args.out]
     if args.build:
+        build_error = check_build_environment()
+        if build_error:
+            parser.error(build_error)
         cmd.append("--build")
-    sys.exit(subprocess.run(cmd).returncode)
+    result = subprocess.run(cmd).returncode
+    emit_user_bundle(Path(args.out), target.stem)
+    sys.exit(result)
 
 if __name__ == "__main__":
     main()

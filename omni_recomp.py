@@ -7,15 +7,30 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 from emit_user_bundle import emit_user_bundle
 from auto_heal_recomp import auto_heal_project
+from build_environment import check_build_environment
 
 def get_bundle_root() -> Path:
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        meipass = Path(sys._MEIPASS)
-        if (meipass / "toolkits").exists():
-            return meipass
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent
+    if not getattr(sys, "frozen", False):
+        return Path(__file__).resolve().parent
+
+    executable_dir = Path(sys.executable).resolve().parent
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass))
+    candidates.extend((
+        executable_dir,
+        executable_dir / "_internal",
+        executable_dir.parent / "Resources",
+        executable_dir.parent / "Resources" / "OmniRecompRuntime" / "_internal",
+    ))
+
+    for candidate in candidates:
+        if (candidate / "toolkits").is_dir():
+            return candidate
+
+    # Preserve a useful path for diagnostics if a packaged build is incomplete.
+    return candidates[0] if candidates else executable_dir
 
 ROOT = get_bundle_root()
 TK = ROOT / "toolkits"
@@ -85,6 +100,11 @@ def launch_gui():
     status_var = tk.StringVar(value=f"Ready ({len(STUDIOS)} Suites Bundled)")
 
     def run_in_process(script: Path, extra_args: list[str]):
+        if "--build" in extra_args:
+            build_error = check_build_environment()
+            if build_error:
+                messagebox.showerror("Build Tools Required", build_error)
+                return
         if not script.exists():
             messagebox.showerror("Missing Studio Script", f"Could not locate:\n{script}")
             return
@@ -165,6 +185,37 @@ def launch_gui():
     root.mainloop()
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--tk-smoke-test":
+        # Used by the macOS packaging workflow to prove Tcl/Tk is inside the app.
+        smoke_root = tk.Tk()
+        smoke_root.withdraw()
+        try:
+            smoke_root.update_idletasks()
+        finally:
+            smoke_root.destroy()
+        return
+
+    if len(sys.argv) > 1 and sys.argv[1] == "--runtime-dependency-smoke-test":
+        from Crypto.Cipher import AES
+        from Crypto.Util import Counter
+        import capstone
+        import construct
+        import tabulate
+        import tqdm
+        import io
+        from PIL import Image
+
+        AES.new(bytes(16), AES.MODE_ECB).encrypt(bytes(16))
+        Counter.new(128)
+        capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+        construct.Struct("magic" / construct.Const(b"OMNI")).build({})
+        tabulate.tabulate([["runtime", "ok"]])
+        list(tqdm.tqdm([1], disable=True))
+        png = io.BytesIO()
+        Image.new("RGB", (1, 1), (32, 64, 96)).save(png, format="PNG")
+        Image.open(io.BytesIO(png.getvalue())).load()
+        return
+
     if len(sys.argv) == 1:
         launch_gui()
         return

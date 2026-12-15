@@ -110,7 +110,11 @@ public:
     size_t recv_frame(uint8_t* out_buf, size_t max_len) {
         if (sock_ == NIN_INVALID_SOCK || !out_buf || max_len == 0) return 0;
         sockaddr_in src{};
-        socklen_t slen = sizeof(src);
+#ifdef _WIN32
+        int slen = static_cast<int>(sizeof(src));
+#else
+        socklen_t slen = static_cast<socklen_t>(sizeof(src));
+#endif
         int recvd = recvfrom(sock_, reinterpret_cast<char*>(out_buf), static_cast<int>(max_len), 0,
                              reinterpret_cast<sockaddr*>(&src), &slen);
         return recvd > 0 ? static_cast<size_t>(recvd) : 0;

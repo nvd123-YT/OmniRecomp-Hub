@@ -1,6 +1,10 @@
 #include "ps2_ee.h"
 #include "ps2_sif_server.h"
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <time.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -130,7 +134,12 @@ void ps2_syscall(void) {
             if (a1 && ps2_ptr(a1)) { int tid = (a0 == 0) ? g_cur_tid : (int)a0; ps2_wr32(a1 + 0, (tid > 0 && tid < 64 && g_threads[tid].active) ? (uint32_t)g_threads[tid].status : 16u); ps2_wr32(a1 + 20, 16); }
             g_ee.r[2].u64[0] = 1; break;
         case 0x32:
-            run_ready_threads(); ps2_fire_vblank_handlers(); ps2_host_pump_frame(); Sleep(1); g_ee.r[2].u64[0] = 0; break;
+            run_ready_threads(); ps2_fire_vblank_handlers(); ps2_host_pump_frame(); #ifdef _WIN32
+            Sleep(1);
+#else
+            const struct timespec delay = {0, 1000000L};
+            nanosleep(&delay, NULL);
+#endif g_ee.r[2].u64[0] = 0; break;
         case 0x33: case 0x34:
             if (a0 < 64) g_threads[a0].wakeup_count++;
             g_ee.r[2].u64[0] = 0; break;

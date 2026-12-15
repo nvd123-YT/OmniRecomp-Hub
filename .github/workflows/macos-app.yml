@@ -1,0 +1,168 @@
+name: Build Self-Contained macOS App
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omni-recomp-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos-app:
+    name: Build ${{ matrix.arch }} app (Python + Tcl/Tk bundled)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install universal CPython with its built-in Tcl/Tk
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON_VERSION="3.14.11"
+          PKG="$RUNNER_TEMP/python-${PYTHON_VERSION}-macos11.pkg"
+          PKG_URL="https://www.python.org/ftp/python/${PYTHON_VERSION}/python-${PYTHON_VERSION}-macos11.pkg"
+          PKG_SHA256="ce89b7aaf6567e80fb08ff2e99626c5779ebf40cba81bcae477060a4b7eefbf9"
+
+          curl --fail --location --retry 3 "$PKG_URL" --output "$PKG"
+          echo "$PKG_SHA256  $PKG" | shasum --check --algorithm 256
+          sudo installer -pkg "$PKG" -target /
+
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+          "$PYTHON" -c "import platform, tkinter, tkinter.ttk; print('Python:', platform.python_version()); print('Build architecture:', platform.machine()); print('Tcl/Tk:', tkinter.Tcl().eval('info patchlevel'))"
+          "$PYTHON" packaging/audit_toolkit_imports.py
+          test "$(uname -m)" = "${{ matrix.arch }}"
+
+      - name: Install toolkit runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+          "$PYTHON" -m pip install --disable-pip-version-check -r packaging/runtime-requirements.txt
+          while IFS= read -r requirements_file; do
+            "$PYTHON" -m pip install --disable-pip-version-check -r "$requirements_file"
+          done < <(find toolkits -type f -name 'requirements*.txt' -print | sort)
+
+      - name: Install pinned PyInstaller
+        shell: bash
+        run: |
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+          "$PYTHON" -m pip install --disable-pip-version-check "pyinstaller==6.22.3"
+
+      - name: Build bundled Python/Tcl/Tk runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+          "$PYTHON" -m PyInstaller --noconfirm --clean OmniRecompLauncher.spec
+          test -x dist/OmniRecompRuntime/OmniRecompRuntime
+          test -d dist/OmniRecompRuntime/_internal
+
+      - name: Build and test the native PS2 host backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install sdl2 ninja pkg-config
+          cmake -S toolkits/PSRecomp-AutoToolkits/ps2-autotoolkit/ps2_cpp \
+            -B "$RUNNER_TEMP/ps2-host-build" -G Ninja \
+            -DPS2_BUILD_HARDWARE_TESTS=ON
+          cmake --build "$RUNNER_TEMP/ps2-host-build" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/ps2-host-build" --output-on-failure
+
+      - name: Build and run native Nintendo, Sega, Xbox, and PSP host smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S toolkits/native-macos-smoke -B "$RUNNER_TEMP/native-toolkit-smoke" -G Ninja
+          cmake --build "$RUNNER_TEMP/native-toolkit-smoke" --parallel 2
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$RUNNER_TEMP/native-toolkit-smoke/omni_native_host_smoke"
+
+      - name: Build the native PS3 Metal runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S toolkits/PSRecomp-AutoToolkits/ps3-autotoolkit/runtime \
+            -B "$RUNNER_TEMP/ps3-runtime-build" -G Ninja \
+            -DPS3RECOMP_BUILD_TESTS=OFF -DPS3RECOMP_ATRAC_LGPL=OFF
+          cmake --build "$RUNNER_TEMP/ps3-runtime-build" --parallel 2
+
+      - name: Assemble and test the self-contained .app
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/OmniRecomp"
+          APP="$STAGE/OmniRecomp.app"
+          RUNTIME="$APP/Contents/Resources/OmniRecompRuntime"
+          mkdir -p "$STAGE"
+          ditto OmniRecomp.app "$APP"
+          cp Setup_Mac.command "$STAGE/Setup_Mac.command"
+          mkdir -p "$APP/Contents/Resources"
+          ditto dist/OmniRecompRuntime "$RUNTIME"
+          chmod +x "$APP/Contents/MacOS/OmniRecomp" "$STAGE/Setup_Mac.command"
+
+          PYTHON="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+
+          # Ensure the app architecture matches the runner used to build it.
+          lipo -verify_arch "${{ matrix.arch }}" "$RUNTIME/OmniRecompRuntime"
+
+          # Prove a toolkit launcher can locate and execute the Python runtime
+          # inside the staged app without a system Python on PATH.
+          TOOLKITS="$RUNTIME/_internal/toolkits"
+          test -f "$TOOLKITS/launch_with_runtime.sh"
+          chmod +x "$TOOLKITS/launch_with_runtime.sh"
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$TOOLKITS/launch_with_runtime.sh" \
+            "$TOOLKITS/NintendoRecomp-AutoToolkits/nintendo_studio.py" --help >/dev/null
+
+          # These runs use a restricted PATH: no Homebrew or separately-installed Python.
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" --tk-smoke-test
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" --runtime-dependency-smoke-test
+
+          "$PYTHON" -c "from pathlib import Path; Path('$RUNNER_TEMP/smoke.nes').write_bytes(b'NES\x1a\x02\x01' + b'\x00'*32778)"
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$APP/Contents/MacOS/OmniRecomp" -i "$RUNNER_TEMP/smoke.nes" -o "$RUNNER_TEMP/smoke-output"
+          test -f "$RUNNER_TEMP/smoke-output/HOW_TO_PLAY.txt"
+
+          ditto -c -k --sequesterRsrc --keepParent "$STAGE" "$RUNNER_TEMP/OmniRecomp-macos-${{ matrix.arch }}.zip"
+
+      - name: Upload ready-to-run macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniRecomp-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/OmniRecomp-macos-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release-assets:
+    name: Attach macOS apps to tagged release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build-macos-app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download both architecture builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: OmniRecomp-macos-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish macOS app archives
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.zip
+          fail_on_unmatched_files: true
