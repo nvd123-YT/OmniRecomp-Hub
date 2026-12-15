@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.20)
+project(OmniRecompNativeMacSmoke LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+find_package(OpenGL REQUIRED)
+find_package(Threads REQUIRED)
+
+set(TOOLKITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../")
+set(PSP_RUNTIME "${TOOLKITS_DIR}/PSRecomp-AutoToolkits/psp-autotoolkit/runtime")
+
+add_executable(omni_native_host_smoke
+    src/main.cpp
+    "${PSP_RUNTIME}/psp_window.cpp"
+    "${PSP_RUNTIME}/psp_audio_mixer.cpp"
+)
+
+target_include_directories(omni_native_host_smoke PRIVATE
+    "${TOOLKITS_DIR}/NintendoRecomp-AutoToolkits/common"
+    "${TOOLKITS_DIR}/SegaRecomp-AutoToolkits/common"
+    "${TOOLKITS_DIR}/XboxRecomp-AutoToolkits/common"
+    "${PSP_RUNTIME}"
+)
+
+target_link_libraries(omni_native_host_smoke PRIVATE
+    PkgConfig::SDL2
+    OpenGL::GL
+    Threads::Threads
+)
