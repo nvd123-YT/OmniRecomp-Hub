@@ -1,5 +1,5 @@
 #ifdef _WIN32
-﻿#include "psp_window.h"
+#include "psp_window.h"
 #include <vector>
 #include <cstring>
 #include <windows.h>
@@ -314,8 +314,8 @@ PspPadState PspHostPlatform::poll_controller() {
     else if (keys[SDL_SCANCODE_D]) analog_x = 32767;
     if (keys[SDL_SCANCODE_W]) analog_y = -32768;
     else if (keys[SDL_SCANCODE_S]) analog_y = 32767;
-    out.lx = static_cast<uint8_t>((analog_x + 32768) >> 8);
-    out.ly = static_cast<uint8_t>((32767 - analog_y) >> 8);
+    out.lx = analog_x == 0 ? 128u : static_cast<uint8_t>((analog_x + 32768) >> 8);
+    out.ly = analog_y == 0 ? 128u : static_cast<uint8_t>((32767 - analog_y) >> 8);
     return out;
 }
 
