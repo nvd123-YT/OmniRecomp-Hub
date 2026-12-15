@@ -1,7 +1,9 @@
-#ifdef _WIN32
 #include "psp_window.h"
 #include <vector>
 #include <cstring>
+#include <cstdio>
+
+#ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
 
