@@ -22,7 +22,7 @@ jobs:
           - runner: macos-26-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
 
@@ -79,6 +79,23 @@ jobs:
             -DPS2_BUILD_HARDWARE_TESTS=ON
           cmake --build "$RUNNER_TEMP/ps2-host-build" --parallel 2
           ctest --test-dir "$RUNNER_TEMP/ps2-host-build" --output-on-failure
+
+      - name: Build and run native Nintendo, Sega, Xbox, and PSP host smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S toolkits/native-macos-smoke -B "$RUNNER_TEMP/native-toolkit-smoke" -G Ninja
+          cmake --build "$RUNNER_TEMP/native-toolkit-smoke" --parallel 2
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$RUNNER_TEMP/native-toolkit-smoke/omni_native_host_smoke"
+
+      - name: Build the native PS3 Metal runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S toolkits/PSRecomp-AutoToolkits/ps3-autotoolkit/runtime \
+            -B "$RUNNER_TEMP/ps3-runtime-build" -G Ninja \
+            -DPS3RECOMP_BUILD_TESTS=OFF -DPS3RECOMP_ATRAC_LGPL=OFF
+          cmake --build "$RUNNER_TEMP/ps3-runtime-build" --parallel 2
 
       - name: Assemble and test the self-contained .app
         shell: bash
