@@ -31,6 +31,14 @@ IMPORT_TO_DISTRIBUTION = {
 # runtime is Python 3.14, where tomllib is part of the standard library.
 RUNTIME_OPTIONAL_FALLBACKS = {"tomli"} if sys.version_info >= (3, 11) else set()
 
+# These APIs are supplied only by an installed IDA Pro environment. The
+# associated analysis scripts are optional developer tooling, not app runtime
+# dependencies, and IDA does not permit redistributing its Python modules.
+HOST_PROVIDED_IMPORTS = {
+    "idapro", "ida_auto", "ida_bytes", "ida_funcs", "ida_nalt",
+    "ida_xref", "idaapi", "idautils", "idc",
+}
+
 
 def normalized(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -65,6 +73,8 @@ def toolkit_sources() -> list[Path]:
 def local_module_names(paths: list[Path]) -> set[str]:
     names = set(sys.stdlib_module_names) | set(sys.builtin_module_names)
     names.update({"__future__", "_tkinter"})
+    # First-party helper modules live beside omni_recomp.py at the repo root.
+    names.update(path.stem for path in ROOT.glob("*.py"))
     for path in paths:
         if path.name == "__init__.py":
             names.add(path.parent.name)
@@ -116,7 +126,11 @@ def main() -> int:
     missing: dict[tuple[str, str], list[str]] = {}
     for path in paths:
         for module, line in imported_roots(path):
-            if module in local_names or module in RUNTIME_OPTIONAL_FALLBACKS:
+            if (
+                module in local_names
+                or module in RUNTIME_OPTIONAL_FALLBACKS
+                or module in HOST_PROVIDED_IMPORTS
+            ):
                 continue
             distribution = IMPORT_TO_DISTRIBUTION.get(module, module)
             if module not in collected or normalized(distribution) not in distributions:
